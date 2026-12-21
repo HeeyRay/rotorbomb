@@ -213,7 +213,7 @@
         }
         setBoardSize(FULL_GRID);
         let practiceRound = true;              // true until the player has used a bomb (remembered on this device)
-        try { practiceRound = localStorage.getItem('rotorbomb_practice_done') !== '1'; } catch (e) {}
+        try { practiceRound = localStorage.getItem('rotorbomb_graduated') !== '1'; } catch (e) {}
 
         // Tapping the centre spins the board AND the current piece together (set false to spin only the board)
         const CENTER_TAP_SPINS_PIECE = true;
@@ -692,7 +692,7 @@
             hoverColumn += off;
             aimTarget += off;
             practiceRound = false;
-            try { localStorage.setItem('rotorbomb_practice_done', '1'); } catch (e) {}
+            try { localStorage.setItem('rotorbomb_graduated', '1'); } catch (e) {}
             document.getElementById('practice-badge').classList.add('hidden');
             resizeCanvas();
             zoomAnim = { t0: performance.now(), from: FULL_GRID / old };
