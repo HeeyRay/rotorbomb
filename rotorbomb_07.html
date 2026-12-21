@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Rotorbomb</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b0f19;
+            color: #f3f4f6;
+            touch-action: manipulation;
+            user-select: none;
+            overflow: hidden;
+            padding-top: max(6px, env(safe-area-inset-top));
+            padding-left: max(4px, env(safe-area-inset-left));
+            padding-right: max(4px, env(safe-area-inset-right));
+            padding-bottom: max(14px, env(safe-area-inset-bottom));
+            gap: 6px;
+        }
+        /* Header and footer follow the board's width so everything lines up on any screen */
+        .bar { width: 100%; max-width: max(var(--board-w, 360px), 20rem); }
+        #canvas-container { padding: 2px; }
+        #gameCanvas { display: block; }
+        /* Hide the title text on narrow phones so the one-row header still fits */
+        @media (max-width: 379px) { .title-text { display: none; } }
+        /* Short screens (16:9 phones, small windows): squeeze the bars so the board gets the height */
+        @media (max-height: 680px) {
+            .slot-cur { width: 2.6rem !important; height: 2.6rem !important; }
+            .slot-small { width: 2.1rem !important; height: 2.1rem !important; }
+            .bomb-box { width: 3.6rem !important; height: 3.6rem !important; }
+            .bomb-inner { width: 3rem !important; height: 3rem !important; }
+            .footer-bar { padding-top: 0.35rem !important; padding-bottom: 0.35rem !important; }
+        }
+        #hint {
+            transition: opacity 0.4s ease;
+        }
+        .piece-card { transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1); }
+        .piece-card.selected {
+            border-color: #06b6d4;
+            background: rgba(15, 23, 42, 0.95);
+            transform: scale(1.04);
+            box-shadow: 0 0 12px rgba(6, 182, 212, 0.4);
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(236, 72, 153, 0.9); transform: scale(1); }
+            50% { border-color: rgba(6, 182, 212, 0.9); transform: scale(1.04); }
+        }
+        .bomb-ready-pulse { animation: pulse-border 1.2s infinite ease-in-out; }
+        @keyframes danger-flash {
+            0%, 100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            50% { opacity: 0.75; transform: translate(-50%, 0) scale(1.05); }
+        }
+        #danger-banner { animation: danger-flash 0.8s infinite ease-in-out; }
+    </style>
+</head>
+<body class="h-[100dvh] w-screen flex flex-col items-center bg-slate-950 text-slate-100">
+
+    <!-- Header: one row — logo, piece queue, score -->
+    <header class="bar flex-shrink-0 flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-2xl px-2.5 py-1.5 z-10">
+        <div class="flex items-center gap-2 min-w-0">
+            <div class="w-7 h-7 flex-shrink-0 rounded-lg bg-cyan-600 flex items-center justify-center text-sm font-bold">
+                <i class="fa-solid fa-arrows-spin text-white"></i>
+            </div>
+            <h1 class="title-text text-sm font-black tracking-wider text-cyan-400 leading-tight">ROTORBOMB</h1>
+        </div>
+
+        <div class="flex items-end justify-center gap-2">
+            <div class="flex flex-col items-center gap-0.5">
+                <span class="text-[9px] font-black uppercase tracking-wider text-cyan-400 leading-none">Now</span>
+                <div id="active-piece-card" class="slot-cur piece-card selected w-12 h-12 cursor-pointer bg-slate-900 border-2 border-cyan-500 rounded-lg p-1 flex items-center justify-center">
+                    <canvas id="slot-0-canvas" class="w-full h-full"></canvas>
+                </div>
+            </div>
+            <div class="flex flex-col items-center gap-0.5">
+                <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-none">Next</span>
+                <div class="slot-small w-10 h-10 bg-slate-950/70 border border-slate-800 rounded-lg p-1 flex items-center justify-center">
+                    <canvas id="slot-1-canvas" class="w-full h-full opacity-85"></canvas>
+                </div>
+            </div>
+            <div class="flex flex-col items-center gap-0.5">
+                <span class="text-[9px] font-bold uppercase tracking-wider text-slate-500 leading-none">Then</span>
+                <div class="slot-small w-10 h-10 bg-slate-950/50 border border-slate-800/60 rounded-lg p-1 flex items-center justify-center">
+                    <canvas id="slot-2-canvas" class="w-full h-full opacity-60"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-col items-end leading-none gap-1 flex-shrink-0">
+            <div class="text-right">
+                <div class="text-[9px] text-slate-400 uppercase tracking-wider font-semibold">Score</div>
+                <div id="score" class="text-base font-black text-cyan-400 leading-tight">0</div>
+            </div>
+            <div class="text-right">
+                <div class="text-[9px] text-slate-400 uppercase tracking-wider font-semibold">Clears</div>
+                <div id="lines" class="text-sm font-black text-pink-500 leading-tight">0</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Game Board: sized in JS to the biggest square that fits -->
+    <main id="touch-area" style="touch-action:none" class="relative flex-1 min-h-0 w-full flex items-end justify-center overflow-hidden">
+        <div id="canvas-container" class="relative rounded-xl bg-slate-900/50 border border-slate-800">
+            <canvas id="gameCanvas" class="cursor-pointer rounded-lg"></canvas>
+            <div id="danger-banner" class="hidden absolute top-3 left-1/2 z-20 pointer-events-none bg-rose-600/95 border border-rose-300 text-white text-xs sm:text-sm font-black tracking-wide px-3 py-1.5 rounded-lg shadow-lg shadow-rose-900/60 whitespace-nowrap">
+                <i class="fa-solid fa-triangle-exclamation"></i> DANGER! Clear the red zone this move
+            </div>
+            <div id="hint" class="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none bg-slate-950/85 border border-slate-700 text-slate-200 text-[11px] font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap">
+                Slide to move · Pull down anywhere to drop · Tap centre to spin
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer: Bomb Queue & Controls -->
+    <footer class="bar flex-shrink-0 z-10">
+        <div class="footer-bar w-full flex justify-between items-center gap-2 bg-slate-900/90 border border-slate-800 px-3 py-2 rounded-2xl">
+            <div class="flex items-center gap-2">
+                <div class="text-left">
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Bombs</div>
+                    <div class="text-[10px] text-slate-500">up next</div>
+                </div>
+                <div class="flex gap-1.5">
+                    <div class="slot-small bg-slate-950 border border-slate-800 rounded-lg p-0.5 w-11 h-11 flex items-center justify-center">
+                        <canvas id="next-bomb-canvas" class="w-full h-full"></canvas>
+                    </div>
+                    <div class="slot-small bg-slate-950/60 border border-slate-800/60 rounded-lg p-0.5 w-11 h-11 flex items-center justify-center">
+                        <canvas id="next-bomb-2-canvas" class="w-full h-full opacity-60"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-center gap-0.5">
+                <div class="bomb-box relative w-[4.25rem] h-[4.25rem] flex items-center justify-center bg-slate-950 rounded-xl border border-slate-800">
+                    <div id="bomb-radial-progress" class="absolute inset-1 rounded-lg transition-all duration-75 ease-linear" style="background: conic-gradient(#06b6d4 0deg, #1e293b 0deg);"></div>
+                    <div class="absolute inset-[5px] bg-slate-900 rounded-md flex items-center justify-center z-10"></div>
+                    <div id="active-bomb-slot" class="bomb-inner piece-card z-20 cursor-pointer rounded-md w-14 h-14 flex items-center justify-center relative opacity-40 pointer-events-none border-2 border-transparent">
+                        <canvas id="active-bomb-canvas" class="w-full h-full absolute inset-0 z-10"></canvas>
+                        <div id="bomb-timer-text" class="absolute -bottom-1 bg-slate-950/90 px-1 rounded text-[10px] font-mono text-cyan-400 z-30 pointer-events-none border border-slate-800">5.0s</div>
+                    </div>
+                </div>
+                <div id="bomb-type-label" class="text-[9px] font-black uppercase tracking-wider leading-none">Red bomb</div>
+            </div>
+
+            <button id="reset-board-btn" class="px-3.5 py-2.5 bg-slate-800 hover:bg-rose-950/60 border border-slate-700 hover:border-rose-700/50 rounded-xl text-slate-300 hover:text-rose-300 text-sm font-semibold flex items-center gap-1.5 active:scale-95 transition-all">
+                <i class="fa-solid fa-arrow-rotate-left"></i> Reset
+            </button>
+        </div>
+    </footer>
+
+    <!-- Game Over Modal -->
+    <div id="game-over-modal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 border border-slate-800 p-6 sm:p-8 rounded-3xl max-w-sm w-full text-center space-y-5">
+            <div class="w-16 h-16 bg-rose-500/10 border border-rose-500/30 text-rose-500 rounded-2xl flex items-center justify-center text-3xl mx-auto">
+                <i class="fa-solid fa-circle-xmark"></i>
+            </div>
+            <div>
+                <h2 class="text-2xl font-black text-white">Use a bomb!</h2>
+                <p class="text-slate-400 text-sm mt-1">Blocks stayed in the red danger zone. A bomb could have cleared them.</p>
+            </div>
+            <div class="bg-slate-800/60 rounded-xl p-4 flex justify-around">
+                <div>
+                    <div class="text-xs text-slate-400 uppercase">Final Score</div>
+                    <div id="final-score" class="text-xl font-bold text-cyan-400">0</div>
+                </div>
+                <div class="border-r border-slate-700"></div>
+                <div>
+                    <div class="text-xs text-slate-400 uppercase">Matches Cleared</div>
+                    <div id="final-rings" class="text-xl font-bold text-pink-500">0</div>
+                </div>
+            </div>
+            <button id="restart-btn" class="w-full py-3 bg-cyan-600 hover:bg-cyan-500 font-bold text-white rounded-xl transition-all">
+                Play Again
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const GRID_SIZE = 21;
+        const CENTER = (GRID_SIZE - 1) / 2;   // 10 — the middle cell
+        const CORE_MIN = 9;                   // 3x3 core: cells 9..11
+        const CORE_MAX = 11;
+        const CORE_HIT_PAD = 1;               // extra cells around the core that still count as a core tap
+        const DANGER_WIDTH = 2;               // outer band of cells that counts as danger
+        const SAFE_MIN = DANGER_WIDTH;
+        const SAFE_MAX = GRID_SIZE - 1 - DANGER_WIDTH;
+        const BOMB_COOLDOWN = 5.0;
+
+        const PIECE_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308'];
+        const PIECE_SHAPES = [
+            [[1, 1, 1, 1]], [[1, 1], [1, 1]], [[0, 1, 0], [1, 1, 1]],
+            [[1, 0, 0], [1, 1, 1]], [[0, 0, 1], [1, 1, 1]], [[0, 1, 1], [1, 1, 0]],
+            [[1, 1, 0], [0, 1, 1]], [[1, 1, 1]], [[1, 1], [1, 0]], [[1]]
+        ];
+
+        let grid = [];
+        let hoverColumn = Math.floor(CENTER);
+        let selectedIsBomb = false;
+        let activeBomb = null;
+        let bombQueue = [null, null];
+        let bombCooldownTimer = BOMB_COOLDOWN;
+        let bombReady = false;
+        let lastTime = performance.now();
+        let timerFrameId = null;
+        let pieceQueue = [null, null, null];
+        let score = 0;
+        let ringsCleared = 0;
+        let particles = [];
+        let isResolving = false;
+        let dangerWarning = false;
+        let gameOver = false;
+        const pull = { active: false, progress: 0, armed: false };   // pull-to-drop state, drawn on the board
+        let hintShown = true;
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElem = document.getElementById('score');
+        const linesElem = document.getElementById('lines');
+        const gameOverModal = document.getElementById('game-over-modal');
+
+        class SoundFX {
+            constructor() { this.ctx = null; }
+            init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+            playTone(type, f1, f2, dur, vol) {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(f1, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(f2, this.ctx.currentTime + dur);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + dur);
+            }
+            playDrop() { this.playTone('triangle', 220, 80, 0.15, 0.3); }
+            playClear() { this.playTone('sine', 440, 880, 0.3, 0.4); }
+            playRotate() { this.playTone('sine', 320, 440, 0.08, 0.18); }
+            playWarning() { this.playTone('square', 660, 330, 0.25, 0.15); setTimeout(() => this.playTone('square', 660, 330, 0.25, 0.15), 280); }
+            playSafe() { this.playTone('sine', 520, 1040, 0.2, 0.25); }
+            playGameOver() { this.playTone('sawtooth', 300, 60, 0.7, 0.25); }
+        }
+        const sfx = new SoundFX();
+
+        function generateRandomPiece() {
+            const color = PIECE_COLORS[Math.floor(Math.random() * PIECE_COLORS.length)];
+            const shape = PIECE_SHAPES[Math.floor(Math.random() * PIECE_SHAPES.length)];
+            return { shape: shape.map(r => [...r]), color, isBomb: false, isOmniBomb: false };
+        }
+
+        function generateRandomBomb() {
+            if (Math.random() < 0.18) {
+                return { shape: [[1]], color: '#ffffff', isBomb: false, isOmniBomb: true };
+            }
+            const color = PIECE_COLORS[Math.floor(Math.random() * PIECE_COLORS.length)];
+            return { shape: [[1]], color, isBomb: true, isOmniBomb: false };
+        }
+
+        function initGame() {
+            grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+            score = 0;
+            ringsCleared = 0;
+            hoverColumn = Math.floor(CENTER);
+            selectedIsBomb = false;
+            particles = [];
+            isResolving = false;
+            dangerWarning = false;
+            gameOver = false;
+            document.getElementById('danger-banner').classList.add('hidden');
+            hintShown = true;
+            document.getElementById('hint').style.opacity = '1';
+
+            scoreElem.textContent = '0';
+            linesElem.textContent = '0';
+            gameOverModal.classList.add('hidden');
+
+            pieceQueue = [generateRandomPiece(), generateRandomPiece(), generateRandomPiece()];
+            activeBomb = generateRandomBomb();
+            bombQueue = [generateRandomBomb(), generateRandomBomb()];
+            bombCooldownTimer = BOMB_COOLDOWN;
+            bombReady = false;
+
+            if (timerFrameId) cancelAnimationFrame(timerFrameId);
+            lastTime = performance.now();
+            timerFrameId = requestAnimationFrame(updateLoop);
+
+            resizeCanvas();
+            updateSelectionUI();
+            render();
+        }
+
+        function updateLoop(time) {
+            const dt = Math.min((time - lastTime) / 1000, 0.1);
+            lastTime = time;
+
+            if (!isResolving && !bombReady && !gameOver) {
+                bombCooldownTimer -= dt;
+                if (bombCooldownTimer <= 0) {
+                    bombCooldownTimer = 0;
+                    bombReady = true;
+                    updateSelectionUI();
+                } else {
+                    const pct = Math.max(0, (BOMB_COOLDOWN - bombCooldownTimer) / BOMB_COOLDOWN);
+                    document.getElementById('bomb-radial-progress').style.background =
+                        `conic-gradient(#06b6d4 ${pct * 360}deg, #1e293b ${pct * 360}deg)`;
+                    document.getElementById('bomb-timer-text').textContent = bombCooldownTimer.toFixed(1) + 's';
+                }
+            }
+            if (particles.length > 0 || dangerWarning || selectedIsBomb || pull.active) render();
+            timerFrameId = requestAnimationFrame(updateLoop);
+        }
+
+        function updateSelectionUI() {
+            const activePieceCard = document.getElementById('active-piece-card');
+            const activeBombSlot = document.getElementById('active-bomb-slot');
+            const radialElem = document.getElementById('bomb-radial-progress');
+            const timerText = document.getElementById('bomb-timer-text');
+
+            if (bombReady) {
+                activeBombSlot.classList.remove('opacity-40', 'pointer-events-none');
+                activeBombSlot.classList.add('bomb-ready-pulse');
+                radialElem.style.background = 'conic-gradient(#ec4899 360deg, #1e293b 360deg)';
+                timerText.textContent = 'RDY';
+                timerText.classList.add('font-black', 'text-pink-500');
+                timerText.classList.remove('text-cyan-400');
+            } else {
+                activeBombSlot.classList.add('opacity-40', 'pointer-events-none');
+                activeBombSlot.classList.remove('bomb-ready-pulse');
+                timerText.classList.remove('font-black', 'text-pink-500');
+                timerText.classList.add('text-cyan-400');
+                if (selectedIsBomb) selectedIsBomb = false;
+            }
+
+            activeBombSlot.classList.toggle('selected', selectedIsBomb);
+            activePieceCard.classList.toggle('selected', !selectedIsBomb);
+        }
+
+        const BOARD_MAX = 760;   // stop growing on tablets/desktop
+        const FRAME = 6;         // 1px border + 2px padding on each side of the board frame
+        function resizeCanvas() {
+            // Board is the biggest square that fits between the header and footer, on any screen ratio.
+            // The canvas side is snapped to a whole number of cells so grid lines stay crisp.
+            const container = document.getElementById('canvas-container');
+            const area = document.getElementById('touch-area').getBoundingClientRect();
+            const avail = Math.floor(Math.min(area.width, area.height, BOARD_MAX));
+            const inner = Math.max(GRID_SIZE * 8, Math.floor((avail - FRAME) / GRID_SIZE) * GRID_SIZE);
+            container.style.width = (inner + FRAME) + 'px';
+            container.style.height = (inner + FRAME) + 'px';
+            canvas.style.width = inner + 'px';
+            canvas.style.height = inner + 'px';
+            document.documentElement.style.setProperty('--board-w', (inner + FRAME) + 'px');
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.round(inner * dpr);
+            canvas.height = Math.round(inner * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            renderQueueCanvases();
+            renderBombCanvases();
+        }
+
+        // ---------- Bomb artwork ----------
+        // One drawing used everywhere (board, ghost, queue, bomb button) so a bomb always looks like a bomb.
+        // Colour bomb: round bomb in its colour, fuse + spark. Column bomb: rainbow bomb with a ↕ arrow (clears 3 columns).
+        const COLOR_NAMES = { '#ef4444': 'Red', '#3b82f6': 'Blue', '#22c55e': 'Green', '#eab308': 'Yellow' };
+        function drawBomb(g, cx, cy, s, bomb, sparkScale = 1) {
+            const r = s * 0.33;
+            const bx = cx - s * 0.04, by = cy + s * 0.07;
+            const ang = -Math.PI / 4;
+            const capX = bx + Math.cos(ang) * r * 0.92, capY = by + Math.sin(ang) * r * 0.92;
+            const endX = capX + s * 0.13, endY = capY - s * 0.15;
+            g.save();
+            g.lineCap = 'round';
+
+            // Fuse
+            g.strokeStyle = '#e7e5e4';
+            g.lineWidth = Math.max(1, s * 0.055);
+            g.beginPath();
+            g.moveTo(capX, capY);
+            g.quadraticCurveTo(capX + s * 0.15, capY - s * 0.02, endX, endY);
+            g.stroke();
+
+            // Body
+            if (bomb.isOmniBomb) {
+                let fill;
+                if (g.createConicGradient) {
+                    fill = g.createConicGradient(0, bx, by);
+                    fill.addColorStop(0, '#ef4444'); fill.addColorStop(0.25, '#eab308');
+                    fill.addColorStop(0.5, '#22c55e'); fill.addColorStop(0.75, '#3b82f6'); fill.addColorStop(1, '#ef4444');
+                } else {
+                    fill = g.createLinearGradient(bx - r, by - r, bx + r, by + r);
+                    fill.addColorStop(0, '#ef4444'); fill.addColorStop(0.33, '#eab308');
+                    fill.addColorStop(0.66, '#22c55e'); fill.addColorStop(1, '#3b82f6');
+                }
+                g.fillStyle = fill;
+            } else {
+                g.fillStyle = bomb.color;
+            }
+            g.beginPath(); g.arc(bx, by, r, 0, Math.PI * 2); g.fill();
+            g.lineWidth = Math.max(1.2, s * 0.07);
+            g.strokeStyle = '#020617';
+            g.stroke();
+
+            // Fuse cap
+            g.save();
+            g.translate(capX, capY); g.rotate(ang + Math.PI / 2);
+            g.fillStyle = '#334155'; g.strokeStyle = '#020617'; g.lineWidth = Math.max(0.8, s * 0.035);
+            g.beginPath(); g.roundRect(-r * 0.34, -r * 0.2, r * 0.68, r * 0.4, r * 0.08); g.fill(); g.stroke();
+            g.restore();
+
+            // Shine
+            g.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            g.beginPath(); g.ellipse(bx - r * 0.38, by - r * 0.34, r * 0.24, r * 0.15, -Math.PI / 4, 0, Math.PI * 2); g.fill();
+
+            // Column bomb marker: white up-down arrow
+            if (bomb.isOmniBomb) {
+                const h = r * 0.62, w = r * 0.32;
+                g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff';
+                g.lineWidth = Math.max(1, s * 0.06);
+                g.beginPath(); g.moveTo(bx, by - h * 0.55); g.lineTo(bx, by + h * 0.55); g.stroke();
+                g.beginPath(); g.moveTo(bx, by - h); g.lineTo(bx - w, by - h * 0.45); g.lineTo(bx + w, by - h * 0.45); g.closePath(); g.fill();
+                g.beginPath(); g.moveTo(bx, by + h); g.lineTo(bx - w, by + h * 0.45); g.lineTo(bx + w, by + h * 0.45); g.closePath(); g.fill();
+            }
+
+            // Spark at the end of the fuse
+            const sp = s * 0.11 * sparkScale;
+            g.fillStyle = '#fde047';
+            g.beginPath();
+            for (let i = 0; i < 8; i++) {
+                const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+                const rr = i % 2 === 0 ? sp : sp * 0.42;
+                const px = endX + Math.cos(a) * rr, py = endY + Math.sin(a) * rr;
+                if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+            }
+            g.closePath(); g.fill();
+            g.fillStyle = '#ffffff';
+            g.beginPath(); g.arc(endX, endY, sp * 0.3, 0, Math.PI * 2); g.fill();
+            g.restore();
+        }
+
+        // A bomb sitting on the board: tinted cell in its colour (so it still reads as part of that colour group) + bomb icon
+        function drawBombCell(x, y, cellSize, bomb, alpha = 1) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = bomb.isOmniBomb ? '#0f172a' : bomb.color + '59';
+            ctx.beginPath(); ctx.roundRect(x * cellSize + 1, y * cellSize + 1, cellSize - 2, cellSize - 2, 3); ctx.fill();
+            ctx.strokeStyle = bomb.isOmniBomb ? '#ffffff' : bomb.color; ctx.lineWidth = 1.2;
+            ctx.stroke();
+            drawBomb(ctx, (x + 0.5) * cellSize, (y + 0.5) * cellSize, cellSize * 1.3, bomb);
+            ctx.restore();
+        }
+
+        function bombLabel(bomb) {
+            if (!bomb) return { text: '', color: '#94a3b8' };
+            if (bomb.isOmniBomb) return { text: '3-column bomb', color: '#f0abfc' };
+            return { text: (COLOR_NAMES[bomb.color] || '') + ' bomb', color: bomb.color };
+        }
+
+        function renderQueueCanvases() {
+            for (let i = 0; i < 3; i++) {
+                const c = document.getElementById(`slot-${i}-canvas`);
+                const piece = pieceQueue[i];
+                if (!c || !piece) continue;
+                const dpr = window.devicePixelRatio || 1;
+                const rect = c.getBoundingClientRect();
+                c.width = rect.width * dpr;
+                c.height = rect.height * dpr;
+                const dCtx = c.getContext('2d');
+                dCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                dCtx.clearRect(0, 0, rect.width, rect.height);
+
+                const rows = piece.shape.length;
+                const cols = piece.shape[0].length;
+                const cellSize = Math.min((rect.width - 6) / cols, (rect.height - 6) / rows);
+                const startX = (rect.width - cols * cellSize) / 2;
+                const startY = (rect.height - rows * cellSize) / 2;
+
+                dCtx.fillStyle = piece.color;
+                for (let r = 0; r < rows; r++) {
+                    for (let col = 0; col < cols; col++) {
+                        if (piece.shape[r][col]) {
+                            dCtx.beginPath();
+                            dCtx.roundRect(startX + col * cellSize + 1, startY + r * cellSize + 1, cellSize - 2, cellSize - 2, 2);
+                            dCtx.fill();
+                        }
+                    }
+                }
+            }
+        }
+
+        function renderBombCanvases() {
+            renderSingleBomb('active-bomb-canvas', activeBomb);
+            renderSingleBomb('next-bomb-canvas', bombQueue[0]);
+            renderSingleBomb('next-bomb-2-canvas', bombQueue[1]);
+        }
+
+        function renderSingleBomb(id, bomb) {
+            const c = document.getElementById(id);
+            if (!c || !bomb) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = c.getBoundingClientRect();
+            c.width = rect.width * dpr;
+            c.height = rect.height * dpr;
+            const dCtx = c.getContext('2d');
+            dCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            dCtx.clearRect(0, 0, rect.width, rect.height);
+
+            const big = id === 'active-bomb-canvas';   // leave room for the timer under the main bomb
+            drawBomb(dCtx, rect.width / 2, rect.height * (big ? 0.42 : 0.5), Math.min(rect.width, rect.height) * (big ? 0.92 : 1.05), bomb);
+
+            if (id === 'active-bomb-canvas') {
+                const lbl = document.getElementById('bomb-type-label');
+                const { text, color } = bombLabel(bomb);
+                lbl.textContent = text;
+                lbl.style.color = color;
+            }
+        }
+
+        function getSelectedPiece() {
+            return selectedIsBomb ? activeBomb : pieceQueue[0];
+        }
+
+        function rotateActivePiece() {
+            if (isResolving) return;
+            if (selectedIsBomb) {
+                selectedIsBomb = false;
+                updateSelectionUI();
+                render();
+                return;
+            }
+            sfx.init();
+            sfx.playRotate();
+            const piece = pieceQueue[0];
+            if (!piece) return;
+            const rows = piece.shape.length;
+            const cols = piece.shape[0].length;
+            const newShape = Array.from({ length: cols }, () => Array(rows).fill(0));
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    newShape[c][rows - 1 - r] = piece.shape[r][c];
+                }
+            }
+            piece.shape = newShape;
+            renderQueueCanvases();
+            render();
+        }
+
+        function rotateBoard(deg = 90) {
+            if (isResolving || gameOver) return;
+            sfx.init();
+            sfx.playRotate();
+            const newGrid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (deg > 0) newGrid[c][GRID_SIZE - 1 - r] = grid[r][c];
+                    else newGrid[GRID_SIZE - 1 - c][r] = grid[r][c];
+                }
+            }
+            grid = newGrid;
+            render();
+        }
+
+        function getPieceGridCellsAt(shape, startX, startY) {
+            const cells = [];
+            for (let r = 0; r < shape.length; r++) {
+                for (let c = 0; c < shape[0].length; c++) {
+                    if (shape[r][c]) cells.push({ x: startX + c, y: startY + r });
+                }
+            }
+            return cells;
+        }
+
+        function isValidPlacement(cells) {
+            for (const cell of cells) {
+                if (cell.x < 0 || cell.x >= GRID_SIZE || cell.y >= GRID_SIZE) return false;
+                if (cell.y >= 0) {
+                    if (cell.x >= CORE_MIN && cell.x <= CORE_MAX && cell.y >= CORE_MIN && cell.y <= CORE_MAX) return false;
+                    if (grid[cell.y][cell.x] !== null) return false;
+                }
+            }
+            return true;
+        }
+
+        // Aim at the column nearest the finger where the piece can actually land.
+        // If the finger slides past the edge of anything landable, the ghost stays at the closest valid spot.
+        let aimTarget = Math.floor(CENTER);
+        function aimAt(col) {
+            aimTarget = col;
+            const original = hoverColumn;
+            for (let d = 0; d < GRID_SIZE; d++) {
+                for (const c of (d === 0 ? [col] : [col - d, col + d])) {
+                    if (c < 0 || c >= GRID_SIZE) continue;
+                    hoverColumn = c;
+                    if (computeDropPlacement()) return;
+                }
+            }
+            hoverColumn = original;   // nothing landable anywhere: leave it
+        }
+
+        function computeDropPlacement() {
+            const piece = getSelectedPiece();
+            if (!piece) return null;
+            const rows = piece.shape.length;
+            const cols = piece.shape[0].length;
+            const startX = Math.max(0, Math.min(GRID_SIZE - cols, Math.round(hoverColumn - cols / 2)));
+
+            let bestY = -rows;
+            for (let y = -rows; y <= GRID_SIZE; y++) {
+                if (isValidPlacement(getPieceGridCellsAt(piece.shape, startX, y))) bestY = y;
+                else break;
+            }
+
+            const cellsBelow = getPieceGridCellsAt(piece.shape, startX, bestY + 1);
+            const landed = cellsBelow.some(c =>
+                c.y >= 0 && c.y < GRID_SIZE &&
+                ((c.x >= CORE_MIN && c.x <= CORE_MAX && c.y >= CORE_MIN && c.y <= CORE_MAX) || grid[c.y][c.x] !== null)
+            );
+            return landed ? getPieceGridCellsAt(piece.shape, startX, bestY) : null;
+        }
+
+        function isInDanger(x, y) {
+            return x < SAFE_MIN || x > SAFE_MAX || y < SAFE_MIN || y > SAFE_MAX;
+        }
+
+        function boardHasDanger() {
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    if (grid[y][x] && isInDanger(x, y)) return true;
+                }
+            }
+            return false;
+        }
+
+        function endGame() {
+            gameOver = true;
+            dangerWarning = false;
+            document.getElementById('danger-banner').classList.add('hidden');
+            sfx.playGameOver();
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-rings').textContent = ringsCleared;
+            gameOverModal.classList.remove('hidden');
+        }
+
+        // Runs after every move has finished clearing and settling.
+        // 1st time blocks sit in the danger zone -> warning. Still there after the next move -> game over.
+        function checkDanger() {
+            const banner = document.getElementById('danger-banner');
+            if (!boardHasDanger()) {
+                if (dangerWarning) sfx.playSafe();
+                dangerWarning = false;
+                banner.classList.add('hidden');
+                return;
+            }
+            if (dangerWarning) {
+                endGame();
+                return;
+            }
+            dangerWarning = true;
+            banner.classList.remove('hidden');
+            sfx.playWarning();
+            if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+        }
+
+        async function placePiece() {
+            if (isResolving || gameOver) return;
+            sfx.init();
+            const targetCells = computeDropPlacement();
+            if (!targetCells || targetCells.length === 0) return;
+
+            isResolving = true;
+            const piece = getSelectedPiece();
+            const lockedOffscreen = targetCells.every(c => c.y < 0);
+
+            for (const cell of targetCells) {
+                if (cell.y >= 0 && cell.y < GRID_SIZE) {
+                    grid[cell.y][cell.x] = { color: piece.color, isBomb: piece.isBomb, isOmniBomb: piece.isOmniBomb };
+                    createParticles(cell.x, cell.y, piece.isOmniBomb ? '#06b6d4' : piece.color);
+                }
+            }
+            sfx.playDrop();
+            if (hintShown) { hintShown = false; document.getElementById('hint').style.opacity = '0'; }
+
+            if (selectedIsBomb) {
+                activeBomb = bombQueue.shift();
+                bombQueue.push(generateRandomBomb());
+                bombReady = false;
+                bombCooldownTimer = BOMB_COOLDOWN;
+                selectedIsBomb = false;
+                updateSelectionUI();
+                renderBombCanvases();
+            } else {
+                pieceQueue.shift();
+                pieceQueue.push(generateRandomPiece());
+                renderQueueCanvases();
+            }
+
+            await resolveBoardState(targetCells, piece);
+            scoreElem.textContent = score;
+
+            if (lockedOffscreen) endGame();
+            else checkDanger();
+            isResolving = false;
+            render();
+        }
+
+        function getCluster(startX, startY, color, visited) {
+            const cluster = [];
+            const stack = [{ x: startX, y: startY }];
+            while (stack.length > 0) {
+                const curr = stack.pop();
+                if (visited[curr.y][curr.x]) continue;
+                visited[curr.y][curr.x] = true;
+                cluster.push(curr);
+                const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+                for (const [dx, dy] of dirs) {
+                    const nx = curr.x + dx, ny = curr.y + dy;
+                    if (nx >= 0 && nx < GRID_SIZE && ny >= 0 && ny < GRID_SIZE) {
+                        const cell = grid[ny][nx];
+                        if (cell && !visited[ny][nx] && cell.color === color && !cell.isOmniBomb) {
+                            stack.push({ x: nx, y: ny });
+                        }
+                    }
+                }
+            }
+            return cluster;
+        }
+
+        async function resolveBoardState(placedCells = [], placedPiece = null) {
+            let cascadeMultiplier = 1;
+            let isFirstPass = true;
+
+            while (true) {
+                const toDestroy = new Set();
+
+                if (isFirstPass && placedPiece) {
+                    isFirstPass = false;
+                    if (placedPiece.isOmniBomb) {
+                        const targetCol = placedCells[0] ? placedCells[0].x : hoverColumn;
+                        for (let col = targetCol - 1; col <= targetCol + 1; col++) {
+                            if (col >= 0 && col < GRID_SIZE) {
+                                for (let r = 0; r < GRID_SIZE; r++) {
+                                    if (grid[r][col] && !(col >= CORE_MIN && col <= CORE_MAX && r >= CORE_MIN && r <= CORE_MAX)) {
+                                        toDestroy.add(`${col},${r}`);
+                                    }
+                                }
+                            }
+                        }
+                    } else if (placedPiece.isBomb) {
+                        for (const cell of placedCells) {
+                            if (cell.y >= 0 && cell.y < GRID_SIZE) {
+                                const visited = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
+                                const cluster = getCluster(cell.x, cell.y, placedPiece.color, visited);
+                                if (cluster.length > 1) cluster.forEach(c => toDestroy.add(`${c.x},${c.y}`));
+                            }
+                        }
+                    }
+                }
+
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    for (let x = 0; x < GRID_SIZE; x++) {
+                        const cell = grid[y][x];
+                        if (cell && cell.isBomb && !toDestroy.has(`${x},${y}`)) {
+                            const visited = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
+                            const cluster = getCluster(x, y, cell.color, visited);
+                            if (cluster.length > 1) cluster.forEach(c => toDestroy.add(`${c.x},${c.y}`));
+                        }
+                    }
+                }
+
+                if (toDestroy.size === 0) break;
+
+                sfx.playClear();
+                ringsCleared += 1;
+                linesElem.textContent = ringsCleared;
+
+                toDestroy.forEach(key => {
+                    const [x, y] = key.split(',').map(Number);
+                    if (grid[y][x]) {
+                        createParticles(x, y, grid[y][x].color || '#06b6d4');
+                        grid[y][x] = null;
+                    }
+                });
+
+                score += toDestroy.size * 15 * cascadeMultiplier;
+                scoreElem.textContent = score;
+                cascadeMultiplier++;
+                render();
+
+                await new Promise(r => setTimeout(r, 200));
+
+                while (applyGravityStep()) {
+                    render();
+                    await new Promise(r => setTimeout(r, 55));
+                }
+            }
+        }
+
+        function applyGravityStep() {
+            let moved = false;
+            const isCore = (x, y) => x >= CORE_MIN && x <= CORE_MAX && y >= CORE_MIN && y <= CORE_MAX;
+
+            for (let y = CORE_MIN - 1; y >= 0; y--) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    if (grid[y][x] && Math.abs(y - CENTER) >= Math.abs(x - CENTER) && !grid[y + 1][x] && !isCore(x, y + 1)) {
+                        grid[y + 1][x] = grid[y][x]; grid[y][x] = null; moved = true;
+                    }
+                }
+            }
+            for (let y = CORE_MAX + 1; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    if (grid[y][x] && Math.abs(y - CENTER) >= Math.abs(x - CENTER) && !grid[y - 1][x] && !isCore(x, y - 1)) {
+                        grid[y - 1][x] = grid[y][x]; grid[y][x] = null; moved = true;
+                    }
+                }
+            }
+            for (let x = CORE_MIN - 1; x >= 0; x--) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    if (grid[y][x] && Math.abs(x - CENTER) > Math.abs(y - CENTER) && !grid[y][x + 1] && !isCore(x + 1, y)) {
+                        grid[y][x + 1] = grid[y][x]; grid[y][x] = null; moved = true;
+                    }
+                }
+            }
+            for (let x = CORE_MAX + 1; x < GRID_SIZE; x++) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    if (grid[y][x] && Math.abs(x - CENTER) > Math.abs(y - CENTER) && !grid[y][x - 1] && !isCore(x - 1, y)) {
+                        grid[y][x - 1] = grid[y][x]; grid[y][x] = null; moved = true;
+                    }
+                }
+            }
+            return moved;
+        }
+
+        function createParticles(gx, gy, color) {
+            const cellSize = canvas.getBoundingClientRect().width / GRID_SIZE;
+            const px = (gx + 0.5) * cellSize;
+            const py = (gy + 0.5) * cellSize;
+            for (let i = 0; i < 6; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 1 + Math.random() * 2.5;
+                particles.push({ x: px, y: py, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1.0, color });
+            }
+        }
+
+        function render() {
+            const rect = canvas.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+            const cellSize = width / GRID_SIZE;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Grid lines
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.28)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= GRID_SIZE; i++) {
+                ctx.beginPath(); ctx.moveTo(i * cellSize, 0); ctx.lineTo(i * cellSize, height); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i * cellSize); ctx.lineTo(width, i * cellSize); ctx.stroke();
+            }
+
+            // Danger zone: the outer band. Faint normally, pulsing red during a warning.
+            const pulse = dangerWarning ? 0.5 + 0.5 * Math.sin(performance.now() / 120) : 0;
+            const safeStart = SAFE_MIN * cellSize;
+            const safeSize = (SAFE_MAX - SAFE_MIN + 1) * cellSize;
+            ctx.fillStyle = dangerWarning ? `rgba(225, 29, 72, ${0.14 + 0.16 * pulse})` : 'rgba(225, 29, 72, 0.07)';
+            ctx.beginPath();
+            ctx.rect(0, 0, width, height);
+            ctx.rect(safeStart, safeStart, safeSize, safeSize);
+            ctx.fill('evenodd');
+            ctx.strokeStyle = dangerWarning ? `rgba(251, 113, 133, ${0.6 + 0.4 * pulse})` : 'rgba(244, 63, 94, 0.45)';
+            ctx.lineWidth = dangerWarning ? 2.5 : 1.5;
+            ctx.setLineDash(dangerWarning ? [] : [6, 4]);
+            ctx.strokeRect(safeStart, safeStart, safeSize, safeSize);
+            ctx.setLineDash([]);
+
+            // Locked blocks
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = grid[y][x];
+                    if (!cell) continue;
+                    if (cell.isOmniBomb || cell.isBomb) {
+                        drawBombCell(x, y, cellSize, cell);
+                    } else {
+                        ctx.fillStyle = cell.color;
+                        ctx.beginPath();
+                        ctx.roundRect(x * cellSize + 1, y * cellSize + 1, cellSize - 2, cellSize - 2, 3);
+                        ctx.fill();
+                    }
+                    // Outline blocks that are sitting in the danger zone
+                    if (isInDanger(x, y)) {
+                        ctx.strokeStyle = dangerWarning ? `rgba(255, 255, 255, ${0.5 + 0.5 * pulse})` : 'rgba(251, 113, 133, 0.9)';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.roundRect(x * cellSize + 1.5, y * cellSize + 1.5, cellSize - 3, cellSize - 3, 3);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // 3x3 Interactive Center Core
+            const coreSize = (CORE_MAX - CORE_MIN + 1) * cellSize;
+            const startX = CORE_MIN * cellSize;
+            const startY = CORE_MIN * cellSize;
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = '#06b6d4';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(startX, startY, coreSize, coreSize, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            // Rotate icon hint inside Center Core
+            ctx.strokeStyle = 'rgba(6, 182, 212, 0.75)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(width / 2, height / 2, cellSize * 0.9, 0.2 * Math.PI, 1.6 * Math.PI);
+            ctx.stroke();
+
+            // Ghost Drop Preview (re-aim if the board changed under the ghost)
+            if (!isResolving && !computeDropPlacement()) aimAt(aimTarget);
+            const previewCells = computeDropPlacement();
+            if (previewCells && !isResolving) {
+                const currentPiece = getSelectedPiece();
+                if (currentPiece && currentPiece.isOmniBomb) {
+                    const targetCol = previewCells[0] ? previewCells[0].x : hoverColumn;
+                    ctx.fillStyle = 'rgba(6, 182, 212, 0.14)';
+                    for (let col = Math.max(0, targetCol - 1); col <= Math.min(GRID_SIZE - 1, targetCol + 1); col++) {
+                        ctx.fillRect(col * cellSize, 0, cellSize, height);
+                    }
+                }
+                if (currentPiece && currentPiece.isBomb && previewCells[0]) drawBombPreview(previewCells[0], currentPiece.color, cellSize, height);
+
+                // Pull-to-drop feedback: the aimed column fills from the top as you pull down
+                if (pull.active && pull.progress > 0) {
+                    const minX = Math.min(...previewCells.map(c => c.x));
+                    const maxX = Math.max(...previewCells.map(c => c.x));
+                    const topY = Math.max(0, Math.min(...previewCells.map(c => c.y)));
+                    const colX = minX * cellSize, colW = (maxX - minX + 1) * cellSize;
+                    ctx.fillStyle = pull.armed ? 'rgba(255, 255, 255, 0.16)' : 'rgba(6, 182, 212, 0.12)';
+                    ctx.fillRect(colX, 0, colW, topY * cellSize * pull.progress);
+                    // Down chevron above the ghost
+                    const ax = colX + colW / 2, ay = Math.max(cellSize * 0.8, (topY - 1.2) * cellSize);
+                    ctx.strokeStyle = pull.armed ? '#ffffff' : 'rgba(103, 232, 249, 0.8)';
+                    ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(ax - cellSize * 0.6, ay - cellSize * 0.3);
+                    ctx.lineTo(ax, ay + cellSize * 0.3);
+                    ctx.lineTo(ax + cellSize * 0.6, ay - cellSize * 0.3);
+                    ctx.stroke();
+                    ctx.lineCap = 'butt';
+                }
+
+                const isBombPiece = currentPiece && (currentPiece.isBomb || currentPiece.isOmniBomb);
+                const ghostAlpha = pull.armed ? 0.95 : 0.45 + 0.35 * (pull.active ? pull.progress : 0);
+                for (const cell of previewCells) {
+                    if (cell.y < 0) continue;
+                    if (isBombPiece) {
+                        drawBombCell(cell.x, cell.y, cellSize, currentPiece, Math.max(0.75, ghostAlpha));
+                    } else {
+                        ctx.globalAlpha = ghostAlpha;
+                        ctx.fillStyle = currentPiece ? currentPiece.color : '#06b6d4';
+                        ctx.beginPath();
+                        ctx.roundRect(cell.x * cellSize + 1, cell.y * cellSize + 1, cellSize - 2, cellSize - 2, 3);
+                        ctx.fill();
+                        ctx.globalAlpha = 1;
+                    }
+                    if (pull.armed) {
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.roundRect(cell.x * cellSize + 1.5, cell.y * cellSize + 1.5, cellSize - 3, cellSize - 3, 3);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Burst Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+                p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        // Which cells a coloured bomb would clear if dropped at landing cell L
+        function getBombBlast(L, color) {
+            if (L.y < 0) return [];
+            const prev = grid[L.y][L.x];
+            grid[L.y][L.x] = { color, isBomb: true, isOmniBomb: false };
+            const visited = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
+            const cluster = getCluster(L.x, L.y, color, visited);
+            grid[L.y][L.x] = prev;
+            return cluster.length > 1 ? cluster : [];
+        }
+
+        function drawBombPreview(L, color, cellSize, height) {
+            // 1. Tint the whole aiming line in the bomb's colour
+            ctx.fillStyle = color + '26';
+            ctx.fillRect(L.x * cellSize, 0, cellSize, height);
+
+            // 2. Faintly outline every same-colour cluster the line passes through
+            const blast = getBombBlast(L, color);
+            const inBlast = new Set(blast.map(c => `${c.x},${c.y}`));
+            const seen = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(false));
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            for (let y = 0; y < GRID_SIZE; y++) {
+                const cell = grid[y][L.x];
+                if (!cell || cell.color !== color || cell.isOmniBomb || seen[y][L.x] || inBlast.has(`${L.x},${y}`)) continue;
+                for (const c of getCluster(L.x, y, color, seen)) {
+                    ctx.beginPath();
+                    ctx.roundRect(c.x * cellSize + 2, c.y * cellSize + 2, cellSize - 4, cellSize - 4, 3);
+                    ctx.stroke();
+                }
+            }
+            ctx.setLineDash([]);
+
+            // 3. Strongly highlight the cluster that will actually blow up
+            if (blast.length) {
+                const glow = 0.55 + 0.45 * Math.sin(performance.now() / 110);
+                ctx.strokeStyle = `rgba(255, 255, 255, ${glow})`;
+                ctx.lineWidth = 2.5;
+                for (const c of blast) {
+                    if (c.x === L.x && c.y === L.y) continue;
+                    ctx.beginPath();
+                    ctx.roundRect(c.x * cellSize + 1.5, c.y * cellSize + 1.5, cellSize - 3, cellSize - 3, 3);
+                    ctx.stroke();
+                }
+                // Count bubble next to the ghost bomb
+                const n = blast.length - 1;
+                const bx = (L.x + 0.5) * cellSize, by = (L.y < CENTER ? L.y - 0.6 : L.y + 1.6) * cellSize;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                ctx.beginPath(); ctx.roundRect(bx - cellSize * 0.9, by - cellSize * 0.55, cellSize * 1.8, cellSize * 1.1, 4); ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = `bold ${Math.max(10, cellSize * 0.65)}px Inter, sans-serif`;
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('×' + n, bx, by);
+            }
+        }
+
+        function setupEvents() {
+            const relayout = () => { resizeCanvas(); render(); };
+            window.addEventListener('resize', relayout);
+            window.addEventListener('orientationchange', () => setTimeout(relayout, 250));
+            if (window.visualViewport) window.visualViewport.addEventListener('resize', relayout);
+            if (document.fonts && document.fonts.ready) document.fonts.ready.then(relayout);
+
+            document.getElementById('active-piece-card').addEventListener('click', rotateActivePiece);
+            document.getElementById('active-bomb-slot').addEventListener('click', () => {
+                if (isResolving || !bombReady) return;
+                selectedIsBomb = !selectedIsBomb;
+                updateSelectionUI();
+                render();
+            });
+
+            document.getElementById('reset-board-btn').addEventListener('click', initGame);
+            document.getElementById('restart-btn').addEventListener('click', initGame);
+
+            // Slide anywhere to move the aim; pull down anywhere and let go to drop; tap the core to rotate.
+            //
+            // How aiming works (v07): RELATIVE, like a trackpad.
+            //  * Touching the screen never moves the ghost. It stays where you left it, even after a drop.
+            //  * Sliding sideways moves the ghost one column per AIM_STEP of finger travel, from wherever it is now.
+            //    Small wobbles (less than one step) are ignored, so the ghost feels sticky.
+            //  * So you can aim with one slide, lift your thumb, then pull down from anywhere on the play area.
+            // How dropping works:
+            //  * As soon as the finger moves mostly downward, the aim LOCKS (and undoes any sideways nudge from the
+            //    start of the pull). Pull far enough (PULL_ARM) and the ghost lights up white = armed. Let go to drop.
+            //    Slide back up before letting go to cancel.
+            //  * A quick, clearly vertical flick of at least FLICK_MIN also drops.
+            const touchArea = document.getElementById('touch-area');
+            const cellPx = () => canvas.getBoundingClientRect().width / GRID_SIZE;
+            const AIM_STEP = () => Math.max(20, cellPx() * 1.35);   // finger travel per column
+            const PULL_ARM = () => Math.max(46, cellPx() * 3.2);    // pull distance that arms a drop
+            const LOCK_PX = () => Math.max(9, cellPx() * 0.6);      // downward travel that locks the aim
+            const FLICK_MIN = () => Math.max(26, cellPx() * 1.8);   // shortest fast flick that still drops
+            const FLICK_SPEED = 0.5;                                 // px per ms, measured over the last 100 ms
+            let drag = null;
+
+            // Absolute column under a point — only used for desktop mouse hover
+            const columnAt = (clientX) => {
+                const rect = canvas.getBoundingClientRect();
+                return Math.max(0, Math.min(GRID_SIZE - 1, Math.floor((clientX - rect.left) / (rect.width / GRID_SIZE))));
+            };
+            const setPull = (active, progress, armed) => {
+                const wasArmed = pull.armed;
+                pull.active = active; pull.progress = progress; pull.armed = armed;
+                if (armed && !wasArmed && navigator.vibrate) navigator.vibrate(12);
+            };
+            const setAim = (col) => {
+                col = Math.max(0, Math.min(GRID_SIZE - 1, col));
+                const before = hoverColumn;
+                aimAt(col);
+                if (hoverColumn !== before && navigator.vibrate) navigator.vibrate(4);   // tiny tick per column (Android)
+            };
+            const isCoreAt = (clientX, clientY) => {
+                const rect = canvas.getBoundingClientRect();
+                const cs = rect.width / GRID_SIZE;
+                const gx = Math.floor((clientX - rect.left) / cs), gy = Math.floor((clientY - rect.top) / cs);
+                return gx >= CORE_MIN - CORE_HIT_PAD && gx <= CORE_MAX + CORE_HIT_PAD &&
+                       gy >= CORE_MIN - CORE_HIT_PAD && gy <= CORE_MAX + CORE_HIT_PAD;
+            };
+
+            touchArea.addEventListener('pointerdown', (e) => {
+                if (isResolving || gameOver) return;
+                sfx.init();
+                touchArea.setPointerCapture(e.pointerId);
+                drag = {
+                    samples: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }],
+                    startCore: isCoreAt(e.clientX, e.clientY), moved: false,
+                    anchorX: e.clientX, anchorCol: hoverColumn,   // relative aiming starts from the current ghost
+                    origin: { x: e.clientX, y: e.clientY },     // where the current downward pull started
+                    originCol: hoverColumn,                     // aim at that moment (restored when a pull locks)
+                    locked: false,
+                };
+            });
+
+            touchArea.addEventListener('pointermove', (e) => {
+                if (isResolving || gameOver) return;
+                if (!drag) {                         // mouse hover on desktop: absolute aim is fine with a mouse
+                    if (e.pointerType === 'mouse') { aimAt(columnAt(e.clientX)); render(); }
+                    return;
+                }
+                const d = drag;
+                const first = d.samples[0];
+                if (Math.abs(e.clientX - first.x) > 10 || Math.abs(e.clientY - first.y) > 10) d.moved = true;
+                d.samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+                if (d.samples.length > 60) d.samples.splice(1, 1);
+
+                const pullY = e.clientY - d.origin.y;
+                const driftX = Math.abs(e.clientX - d.origin.x);
+
+                if (!d.locked) {
+                    if (pullY > LOCK_PX() && pullY > driftX * 1.3) {
+                        d.locked = true;                         // started pulling: freeze the aim where it was
+                        if (hoverColumn !== d.originCol) aimAt(d.originCol);
+                    } else {
+                        // Still aiming: move by whole steps of sideways travel since the anchor
+                        const steps = Math.trunc((e.clientX - d.anchorX) / AIM_STEP());
+                        setAim(d.anchorCol + steps);
+                        if (pullY < 0 || driftX > pullY) {
+                            d.origin = { x: e.clientX, y: e.clientY };
+                            d.originCol = hoverColumn;
+                        }
+                    }
+                } else if (pullY < LOCK_PX() * 0.5) {
+                    // Slid back up: cancel the pull and carry on aiming from here
+                    d.locked = false;
+                    d.origin = { x: e.clientX, y: e.clientY };
+                    d.originCol = hoverColumn;
+                    d.anchorX = e.clientX; d.anchorCol = hoverColumn;
+                }
+
+                if (d.locked) {
+                    const arm = PULL_ARM();
+                    const straightEnough = driftX < pullY * 0.9;
+                    setPull(true, Math.min(1, pullY / arm), pullY >= arm && straightEnough);
+                } else {
+                    setPull(false, 0, false);
+                }
+                render();
+            });
+
+            const endDrag = (e, cancelled) => {
+                if (!drag) return;
+                const d = drag; drag = null;
+                const wasArmed = pull.armed;
+                setPull(false, 0, false);
+                if (cancelled || isResolving || gameOver) { render(); return; }
+
+                // Quick flick: fast, clearly vertical motion over the last 100 ms
+                const end = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+                let from = d.samples[0];
+                for (const sm of d.samples) { if (end.t - sm.t <= 100) { from = sm; break; } }
+                const fdy = end.y - from.y, fdx = Math.abs(end.x - from.x);
+                const fdt = Math.max(1, end.t - from.t);
+                const pullY = end.y - d.origin.y;
+                const quickFlick = d.locked && pullY >= FLICK_MIN() && fdy / fdt >= FLICK_SPEED && fdy > fdx * 2;
+
+                if (wasArmed || quickFlick) {
+                    aimAt(d.originCol);
+                    placePiece();
+                } else if (!d.moved && d.startCore) {
+                    rotateBoard(90);
+                } else {
+                    render();
+                }
+            };
+            touchArea.addEventListener('pointerup', (e) => endDrag(e, false));
+            touchArea.addEventListener('pointercancel', (e) => endDrag(e, true));
+
+            window.addEventListener('keydown', (e) => {
+                if (isResolving) return;
+                if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'q') rotateBoard(-90);
+                else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'e') rotateBoard(90);
+                else if (e.key === 'r' || e.key === 'R') rotateActivePiece();
+                else if (e.key === ' ' || e.key === 'Enter') placePiece();
+                else if ((e.key === 'b' || e.key === 'B') && bombReady) {
+                    selectedIsBomb = !selectedIsBomb;
+                    updateSelectionUI();
+                    render();
+                }
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            setupEvents();
+            initGame();
+        });
+    </script>
+</body>
+</html>
