@@ -6,13 +6,14 @@ Formerly Rotatris / Orbit Drop.
 
 ## ▶ [Play the latest version](https://heeyray.github.io/rotorbomb/)
 
-[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 08**).
+[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 09**).
 
 ## All versions
 
 | Build | Added | Play |
 |---|---|---|
-| **Rotorbomb 08 (latest)** — bombs unlock every 4 pieces, small practice board on first game | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_08.html) |
+| **Rotorbomb 09 (latest)** — practice until first bomb, board grows on graduation, rotate arrow, centre tap spins piece too | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_09.html) |
+| Rotorbomb 08 — bombs unlock every 4 pieces, small practice board on first game | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_08.html) |
 | Rotorbomb 07 — sticky aim: ghost stays put, pull down anywhere | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_07.html) |
 | Rotorbomb 06 — pull-to-drop, new bombs, bigger board | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_06.html) |
 | Rotorbomb 05 | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_05.html) |
@@ -23,6 +24,6 @@ Formerly Rotatris / Orbit Drop.
 
 ## Adding a new version
 
-1. Upload the new HTML file (e.g. `rotorbomb_09.html`).
-2. In `index.html`, replace every `rotorbomb_08.html` with the new file name.
+1. Upload the new HTML file (e.g. `rotorbomb_10.html`).
+2. In `index.html`, replace every `rotorbomb_09.html` with the new file name.
 3. Add a row to the top of the table above and move **(latest)** to it.
