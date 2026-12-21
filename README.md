@@ -6,13 +6,14 @@ Formerly Rotatris / Orbit Drop.
 
 ## ▶ [Play the latest version](https://heeyray.github.io/rotorbomb/)
 
-[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 12**).
+[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 13**).
 
 ## All versions
 
 | Build | Added | Play |
 |---|---|---|
-| **Rotorbomb 12 (latest)** — bomb goes into your hand when unlocked, bottom controls (swap / rotate / restart), bottom spacing | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_12.html) |
+| **Rotorbomb 13 (latest)** — centred top bar (pieces left, bombs right), piece/bomb switch replaces Rotate | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_13.html) |
+| Rotorbomb 12 — bomb goes into your hand when unlocked, bottom controls (swap / rotate / restart), bottom spacing | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_12.html) |
 | Rotorbomb 11 — one top bar (pieces + bomb), no bottom bar, board sits by your thumb | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_11.html) |
 | Rotorbomb 10 — danger banner says USE A BOMB, game-over shows score/best + Try again | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_10.html) |
 | Rotorbomb 09 — practice until first bomb, board grows on graduation, rotate arrow, centre tap spins piece too | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_09.html) |
@@ -27,6 +28,6 @@ Formerly Rotatris / Orbit Drop.
 
 ## Adding a new version
 
-1. Upload the new HTML file (e.g. `rotorbomb_13.html`).
-2. In `index.html`, replace every `rotorbomb_12.html` with the new file name.
+1. Upload the new HTML file (e.g. `rotorbomb_14.html`).
+2. In `index.html`, replace every `rotorbomb_13.html` with the new file name.
 3. Add a row to the top of the table above and move **(latest)** to it.
