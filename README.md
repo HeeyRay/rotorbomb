@@ -6,13 +6,14 @@ Formerly Rotatris / Orbit Drop.
 
 ## ▶ [Play the latest version](https://heeyray.github.io/rotorbomb/)
 
-[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 05**).
+[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 06**).
 
 ## All versions
 
 | Build | Added | Play |
 |---|---|---|
-| **Rotorbomb 05 (latest)** | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_05.html) |
+| **Rotorbomb 06 (latest)** — pull-to-drop, new bombs, bigger board | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_06.html) |
+| Rotorbomb 05 | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_05.html) |
 | Orbit Drop (between 04 and 05) | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/orbit_drop.html) |
 | Rotatris bomb 04 | Nov 2026 | [Play](https://heeyray.github.io/rotorbomb/rotatris_bomb_04.html) |
 | Rotatris bomb (first bomb version) | Oct 2026 | [Play](https://heeyray.github.io/rotorbomb/rotatris_bomb.html) |
@@ -20,6 +21,6 @@ Formerly Rotatris / Orbit Drop.
 
 ## Adding a new version
 
-1. Upload the new HTML file (e.g. `rotorbomb_06.html`).
-2. In `index.html`, replace every `rotorbomb_05.html` with the new file name.
+1. Upload the new HTML file (e.g. `rotorbomb_07.html`).
+2. In `index.html`, replace every `rotorbomb_06.html` with the new file name.
 3. Add a row to the top of the table above and move **(latest)** to it.
