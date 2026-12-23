@@ -12,7 +12,7 @@ Formerly Rotatris / Orbit Drop.
 
 | Build | Added | Play |
 |---|---|---|
-| **Rotorbomb 28 (latest)** — tap anywhere to spin, bombs keep getting harder to earn, big blasts score far more, bigger score and bomb counter | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_28.html) |
+| **Rotorbomb 28 (latest)** — tap anywhere to spin, bombs keep getting harder to earn, big blasts score far more, bigger score and bomb counter | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_28.html) · [iPhone-size test](https://heeyray.github.io/rotorbomb/rotorbomb_28_iphone.html) |
 | Rotorbomb 27 — fixed zoom, bomb counter on the left, buttons on the right | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_27.html) |
 | Rotorbomb 26 — zoomed-in, centred board; danger zone mostly off-screen until needed; smaller bottom bar | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_26.html) |
 | Rotorbomb 25 — tall sides squash their base out around the centre after every blast | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_25.html) |
