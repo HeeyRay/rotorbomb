@@ -6,13 +6,14 @@ Formerly Rotatris / Orbit Drop.
 
 ## ▶ [Play the latest version](https://heeyray.github.io/rotorbomb/)
 
-[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 16**).
+[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 17**).
 
 ## All versions
 
 | Build | Added | Play |
 |---|---|---|
-| **Rotorbomb 16 (latest)** — smaller, tighter top-bar slots; bigger name with more space | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_16.html) |
+| **Rotorbomb 17 (latest)** — starts with blocks placed and a bomb in the slot, pips fill per piece, 2 bombs means you must use one, no practice board | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_17.html) |
+| Rotorbomb 16 — smaller, tighter top-bar slots; bigger name with more space | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_16.html) |
 | Rotorbomb 15 — animated board turn, sliding piece/bomb queue, wider top bar with the name | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_15.html) |
 | Rotorbomb 14 — rainbow bombs more common (40%): skinny 1-line and wide 3-line | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_14.html) |
 | Rotorbomb 13 — centred top bar (pieces left, bombs right), piece/bomb switch replaces Rotate | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_13.html) |
@@ -31,6 +32,6 @@ Formerly Rotatris / Orbit Drop.
 
 ## Adding a new version
 
-1. Upload the new HTML file (e.g. `rotorbomb_17.html`).
-2. In `index.html`, replace every `rotorbomb_16.html` with the new file name.
+1. Upload the new HTML file (e.g. `rotorbomb_18.html`).
+2. In `index.html`, replace every `rotorbomb_17.html` with the new file name.
 3. Add a row to the top of the table above and move **(latest)** to it.
