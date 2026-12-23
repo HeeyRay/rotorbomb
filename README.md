@@ -6,13 +6,14 @@ Formerly Rotatris / Orbit Drop.
 
 ## ▶ [Play the latest version](https://heeyray.github.io/rotorbomb/)
 
-[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 27**).
+[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 28**).
 
 ## All versions
 
 | Build | Added | Play |
 |---|---|---|
-| **Rotorbomb 27 (latest)** — fixed zoom, bomb counter on the left, buttons on the right | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_27.html) |
+| **Rotorbomb 28 (latest)** — tap anywhere to spin, bombs keep getting harder to earn, big blasts score far more, bigger score and bomb counter | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_28.html) |
+| Rotorbomb 27 — fixed zoom, bomb counter on the left, buttons on the right | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_27.html) |
 | Rotorbomb 26 — zoomed-in, centred board; danger zone mostly off-screen until needed; smaller bottom bar | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_26.html) |
 | Rotorbomb 25 — tall sides squash their base out around the centre after every blast | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_25.html) |
 | Rotorbomb 24 — blast message lingers longer | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_24.html) |
@@ -42,6 +43,6 @@ Formerly Rotatris / Orbit Drop.
 
 ## Adding a new version
 
-1. Upload the new HTML file (e.g. `rotorbomb_28.html`).
-2. In `index.html`, replace every `rotorbomb_27.html` with the new file name.
+1. Upload the new HTML file (e.g. `rotorbomb_29.html`).
+2. In `index.html`, replace every `rotorbomb_28.html` with the new file name.
 3. Add a row to the top of the table above and move **(latest)** to it.
