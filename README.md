@@ -6,13 +6,15 @@ Formerly Rotatris / Orbit Drop.
 
 ## ▶ [Play the latest version](https://heeyray.github.io/rotorbomb/)
 
-[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 28**).
+[heeyray.github.io/rotorbomb](https://heeyray.github.io/rotorbomb/) always opens the newest build (currently **Rotorbomb 30**).
 
 ## All versions
 
 | Build | Added | Play |
 |---|---|---|
-| **Rotorbomb 28 (latest)** — tap anywhere to spin, bombs keep getting harder to earn, big blasts score far more, bigger score and bomb counter | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_28.html) · [iPhone-size test](https://heeyray.github.io/rotorbomb/rotorbomb_28_iphone.html) |
+| **Rotorbomb 30 (latest)** — bombs get dearer more slowly, and never cost more than 7 pieces | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_30.html) · [iPhone-size test](https://heeyray.github.io/rotorbomb/rotorbomb_30_iphone.html) |
+| Rotorbomb 29 — pieces no longer rotate (tapping only turns the board), big blasts help fill the bomb counter | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_29.html) |
+| Rotorbomb 28 — tap anywhere to spin, bombs keep getting harder to earn, big blasts score far more, bigger score and bomb counter | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_28.html) · [iPhone-size test](https://heeyray.github.io/rotorbomb/rotorbomb_28_iphone.html) |
 | Rotorbomb 27 — fixed zoom, bomb counter on the left, buttons on the right | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_27.html) |
 | Rotorbomb 26 — zoomed-in, centred board; danger zone mostly off-screen until needed; smaller bottom bar | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_26.html) |
 | Rotorbomb 25 — tall sides squash their base out around the centre after every blast | Dec 2026 | [Play](https://heeyray.github.io/rotorbomb/rotorbomb_25.html) |
@@ -43,6 +45,6 @@ Formerly Rotatris / Orbit Drop.
 
 ## Adding a new version
 
-1. Upload the new HTML file (e.g. `rotorbomb_29.html`).
-2. In `index.html`, replace every `rotorbomb_28.html` with the new file name.
+1. Upload the new HTML file (e.g. `rotorbomb_31.html`).
+2. In `index.html`, replace every `rotorbomb_30.html` with the new file name.
 3. Add a row to the top of the table above and move **(latest)** to it.

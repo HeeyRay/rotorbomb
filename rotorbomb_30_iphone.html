@@ -1,0 +1,1972 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Rotorbomb (iPhone size)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}
+iframe{position:absolute;left:50%;top:0;width:390px;height:844px;border:0;transform-origin:0 0;outline:1px solid #334155}</style></head>
+<body><!-- Test build: the same game laid out for a 390 x 844 iPhone screen, scaled to fit this one -->
+<iframe id="f" title="Rotorbomb" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+    &lt;meta charset=&quot;UTF-8&quot;&gt;
+    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover&quot;&gt;
+    &lt;title&gt;Rotorbomb&lt;/title&gt;
+    &lt;script src=&quot;https://cdn.tailwindcss.com&quot;&gt;&lt;/script&gt;
+    &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css&quot;&gt;
+    &lt;link href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+    &lt;style&gt;
+        body {
+            font-family: &#x27;Inter&#x27;, sans-serif;
+            background-color: #0b0f19;
+            color: #f3f4f6;
+            touch-action: manipulation;
+            user-select: none;
+            overflow: hidden;
+            padding-top: max(6px, env(safe-area-inset-top));
+            padding-left: max(4px, env(safe-area-inset-left));
+            padding-right: max(4px, env(safe-area-inset-right));
+            padding-bottom: max(14px, calc(env(safe-area-inset-bottom) + 8px));
+            gap: 6px;
+        }
+        #canvas-container { padding: 2px; }
+        /* The canvas always holds the whole grid. This window shows all but the outermost ring of it. */
+        #board-view { position: relative; overflow: hidden; width: 100%; height: 100%; border-radius: 0.5rem; }
+        #gameCanvas { display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: none; }
+        /* Short screens (16:9 phones, small windows): squeeze the bars so the board gets the height */
+        @media (max-height: 680px) {
+            .slot-cur { width: 2.5rem !important; height: 2.5rem !important; }
+            .slot-small { width: 2rem !important; height: 2rem !important; }
+            .slot-far { width: 1.75rem !important; height: 1.75rem !important; }
+            .bomb-box { width: 2rem !important; height: 2rem !important; }
+        }
+        /* Very short screens: tighten the top bar too */
+        @media (max-height: 560px) {
+            header { padding-top: 0.25rem !important; padding-bottom: 0.3rem !important; }
+            header &gt; div:first-child { margin-bottom: 0.35rem !important; }
+        }
+        @keyframes now-pop { 0% { transform: scale(1); } 35% { transform: scale(1.25); } 100% { transform: scale(1.04); } }
+        .now-pop { animation: now-pop 0.35s ease-out; }
+        /* Bomb counter on the left, buttons on the right. JS picks whichever arrangement gives the bigger board:
+           body.side  = beside the board (short screens)      body.below = under the board (tall screens) */
+        #stage { flex: 1 1 0; min-height: 0; width: 100%; display: grid; gap: 6px; }
+        .side #stage { grid-template: &quot;count board ctrl&quot; minmax(0, 1fr) / 44px minmax(0, 1fr) 44px; }
+        .below #stage { grid-template: &quot;board board&quot; minmax(0, 1fr) &quot;count ctrl&quot; var(--bar, 44px) / minmax(0, 1fr) auto; }
+        #hint, #tuck-tip { width: max-content; max-width: calc(100% - 8px); white-space: normal !important; text-align: center; }
+        #counter { grid-area: count; } #touch-area { grid-area: board; } #controls { grid-area: ctrl; }
+        #counter, #controls { display: flex; z-index: 10; }
+        .side #counter, .side #controls { flex-direction: column; align-items: center; justify-content: center; position: relative; top: var(--board-shift, 0px); }
+        .below #counter { flex-direction: column; justify-content: center; gap: 4px; padding: 0 6px 0 4px; }
+        .below #controls { align-items: center; gap: 6px; }
+        #pip-label { font-size: 13px; font-weight: 800; line-height: 14px; color: #e2e8f0; white-space: nowrap; }
+        #pip-label b { font-weight: 900; color: #f9a8d4; }
+        .side #pip-label { text-align: center; margin-bottom: 6px; font-size: 11px; line-height: 13px; white-space: normal; }
+        .side #pip-label b { display: block; font-size: 24px; line-height: 26px; }
+        #pip-row { display: flex; align-items: center; gap: 5px; min-height: 0; }
+        .below #pip-row { flex: 0 1 38px; }
+        .side #pip-row { flex-direction: column-reverse; width: 100%; }      /* fills from the bottom up, towards the bomb */
+        #pips { display: flex; gap: 4px; }
+        .below #pips { flex: 1; height: 100%; }
+        .side #pips { flex-direction: column-reverse; width: 100%; }
+        #next-bomb { width: 28px; height: 28px; flex: none; }
+        #swap-btn { position: relative; display: flex; padding: 2px; border-radius: 0.75rem; background: #020617; border: 1px solid #334155; }
+        .side #swap-btn { flex-direction: column; width: 44px; height: 112px; }
+        .below #swap-btn { width: 148px; height: 40px; }
+        .sw-half { position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 900; line-height: 1; }
+        .side .sw-half { flex-direction: column; }
+        .sw-half canvas { width: 24px; height: 24px; }
+        #sw-knob { position: absolute; border-radius: 0.6rem; transition: all 0.2s; }
+        .side #sw-knob { left: 2px; right: 2px; height: calc(50% - 2px); top: 2px; }
+        .side #sw-knob.on-bomb { top: 50%; }
+        .below #sw-knob { top: 2px; bottom: 2px; width: calc(50% - 2px); left: 2px; }
+        .below #sw-knob.on-bomb { left: 50%; }
+        .side #reset-board-btn { margin-top: 20px; }
+        .ctrl { width: 40px; height: 40px; border-radius: 0.75rem; font-weight: 800; font-size: 11px; display: flex; align-items: center; justify-content: center; transition: transform 0.1s; }
+        .ctrl:active { transform: scale(0.94); }
+        .ctrl:disabled { opacity: 0.45; }
+        .sw-half { transition: opacity 0.2s, filter 0.2s; }
+        .sw-off { opacity: 0.4; filter: grayscale(1); }
+        #hint {
+            transition: opacity 0.4s ease;
+        }
+        .piece-card { transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1); }
+        .piece-card.selected {
+            border-color: #06b6d4;
+            background: rgba(15, 23, 42, 0.95);
+            transform: scale(1.04);
+            box-shadow: 0 0 12px rgba(6, 182, 212, 0.4);
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(236, 72, 153, 0.9); transform: scale(1); }
+            50% { border-color: rgba(6, 182, 212, 0.9); transform: scale(1.04); }
+        }
+        .bomb-ready-pulse { animation: pulse-border 1.2s infinite ease-in-out; }
+        @keyframes danger-flash {
+            0%, 100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            50% { opacity: 0.75; transform: translate(-50%, 0) scale(1.05); }
+        }
+        #score { font-size: 30px; font-weight: 900; line-height: 26px; height: 26px; color: #fff; font-variant-numeric: tabular-nums; padding: 0 10px; }
+        @keyframes score-pop { 0% { transform: scale(1); color: #fde047; } 30% { transform: scale(1.3); color: #fde047; } 100% { transform: scale(1); color: #fff; } }
+        .score-pop { animation: score-pop 0.5s ease-out; }
+        #blast-pts { margin-left: 0.4em; color: #fde047; }
+        /* Bomb pips: one fills per piece placed. When all are full they merge into a bomb. */
+        .pip { border-radius: 0.35rem; border: 2px solid #64748b; background: #0b1120; }
+        .below .pip { flex: 1; min-width: 0; height: 100%; max-width: 44px; }
+        .side .pip { width: 100%; height: min(26px, 4.4vh); }
+        /* Late game: 7 or more pips, so slimmer edges and gaps keep the colours big */
+        #pips.many { gap: 2px; } #pips.many .pip { border-width: 1px; } .side #pips.many .pip { height: min(18px, 3.4vh); }
+        .pip.full { border-color: rgba(255,255,255,0.9); }
+        .pip-fly { position: fixed; left: 0; top: 0; width: 18px; height: 18px; border-radius: 4px; border: 1.5px solid #fff; z-index: 40; pointer-events: none; }
+        .bomb-box.held { border-color: #ec4899; box-shadow: 0 0 8px rgba(236, 72, 153, 0.45); }
+        @keyframes must-shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-9deg); } 40% { transform: rotate(9deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(6deg); } }
+        .must-shake { animation: must-shake 0.4s ease-in-out 2; }
+        #danger-banner { animation: danger-flash 0.8s infinite ease-in-out; }
+        /* Blast message: one line sitting just above the board, so it never covers the blocks. Never blocks a tap. */
+        #blast-msg { position: fixed; left: 50%; z-index: 30; pointer-events: none; opacity: 0; line-height: 1; white-space: nowrap;
+            font-weight: 900; transform-origin: 50% 100%; text-shadow: 0 0 3px #020617, 0 2px 0 #020617, 2px 0 0 #020617, -2px 0 0 #020617, 0 -2px 0 #020617; }
+        #blast-word { margin-left: 0.4em; font-size: 0.7em; letter-spacing: 0.06em; color: #fff; }
+        @keyframes blast-pop {
+            0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
+            6% { opacity: 1; transform: translate(-50%, 0) scale(1.12); }
+            11% { transform: translate(-50%, 0) scale(1); }
+            82% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -6px) scale(1); }
+        }
+    &lt;/style&gt;
+    &lt;!-- Saved copy of the Tailwind styles this page uses, so it still looks right if the Tailwind script above is blocked or offline --&gt;
+    &lt;style&gt;*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:&#x27;&#x27;}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0px}.-bottom-1\.5{bottom:-0.375rem}.-right-1\.5{right:-0.375rem}.-top-2\.5{top:-0.625rem}.bottom-2{bottom:0.5rem}.left-1\/2{left:50%}.top-3{top:0.75rem}.z-10{z-index:10}.z-20{z-index:20}.z-30{z-index:30}.z-50{z-index:50}.mb-2\.5{margin-bottom:0.625rem}.mr-1{margin-right:0.25rem}.mt-1{margin-top:0.25rem}.mt-2{margin-top:0.5rem}.flex{display:flex}.grid{display:grid}.hidden{display:none}.h-11{height:2.75rem}.h-8{height:2rem}.h-9{height:2.25rem}.h-\[100dvh\]{height:100dvh}.h-full{height:100%}.min-h-0{min-height:0px}.w-11{width:2.75rem}.w-8{width:2rem}.w-9{width:2.25rem}.w-full{width:100%}.w-screen{width:100vw}.min-w-0{min-width:0px}.max-w-2xl{max-width:42rem}.max-w-sm{max-width:24rem}.flex-shrink-0{flex-shrink:0}.-translate-x-1\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.cursor-pointer{cursor:pointer}.grid-cols-\[1fr_auto_1fr\]{grid-template-columns:1fr auto 1fr}.flex-col{flex-direction:column}.items-center{align-items:center}.justify-center{justify-content:center}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.space-y-4 &gt; :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.overflow-hidden{overflow:hidden}.whitespace-nowrap{white-space:nowrap}.rounded{border-radius:0.25rem}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-lg{border-radius:0.5rem}.rounded-md{border-radius:0.375rem}.rounded-xl{border-radius:0.75rem}.border{border-width:1px}.border-2{border-width:2px}.border-cyan-500{--tw-border-opacity:1;border-color:rgb(6 182 212 / var(--tw-border-opacity, 1))}.border-rose-300{--tw-border-opacity:1;border-color:rgb(253 164 175 / var(--tw-border-opacity, 1))}.border-slate-700{--tw-border-opacity:1;border-color:rgb(51 65 85 / var(--tw-border-opacity, 1))}.border-slate-800{--tw-border-opacity:1;border-color:rgb(30 41 59 / var(--tw-border-opacity, 1))}.border-slate-800\/60{border-color:rgb(30 41 59 / 0.6)}.border-transparent{border-color:transparent}.bg-amber-400{--tw-bg-opacity:1;background-color:rgb(251 191 36 / var(--tw-bg-opacity, 1))}.bg-cyan-600{--tw-bg-opacity:1;background-color:rgb(8 145 178 / var(--tw-bg-opacity, 1))}.bg-pink-600{--tw-bg-opacity:1;background-color:rgb(219 39 119 / var(--tw-bg-opacity, 1))}.bg-rose-600\/95{background-color:rgb(225 29 72 / 0.95)}.bg-slate-800{--tw-bg-opacity:1;background-color:rgb(30 41 59 / var(--tw-bg-opacity, 1))}.bg-slate-900{--tw-bg-opacity:1;background-color:rgb(15 23 42 / var(--tw-bg-opacity, 1))}.bg-slate-900\/50{background-color:rgb(15 23 42 / 0.5)}.bg-slate-900\/90{background-color:rgb(15 23 42 / 0.9)}.bg-slate-950{--tw-bg-opacity:1;background-color:rgb(2 6 23 / var(--tw-bg-opacity, 1))}.bg-slate-950\/50{background-color:rgb(2 6 23 / 0.5)}.bg-slate-950\/70{background-color:rgb(2 6 23 / 0.7)}.bg-slate-950\/85{background-color:rgb(2 6 23 / 0.85)}.p-0\.5{padding:0.125rem}.p-1{padding:0.25rem}.p-4{padding:1rem}.p-6{padding:1.5rem}.px-1{padding-left:0.25rem;padding-right:0.25rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-4{padding-top:1rem;padding-bottom:1rem}.pb-2{padding-bottom:0.5rem}.pt-2{padding-top:0.5rem}.text-center{text-align:center}.text-right{text-align:right}.text-6xl{font-size:3.75rem;line-height:1}.text-\[11px\]{font-size:11px}.text-\[8px\]{font-size:8px}.text-\[9px\]{font-size:9px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-none{line-height:1}.leading-tight{line-height:1.25}.tracking-\[0\.12em\]{letter-spacing:0.12em}.tracking-wide{letter-spacing:0.025em}.tracking-wider{letter-spacing:0.05em}.tracking-widest{letter-spacing:0.1em}.text-amber-300{--tw-text-opacity:1;color:rgb(252 211 77 / var(--tw-text-opacity, 1))}.text-cyan-400{--tw-text-opacity:1;color:rgb(34 211 238 / var(--tw-text-opacity, 1))}.text-pink-500{--tw-text-opacity:1;color:rgb(236 72 153 / var(--tw-text-opacity, 1))}.text-slate-100{--tw-text-opacity:1;color:rgb(241 245 249 / var(--tw-text-opacity, 1))}.text-slate-200{--tw-text-opacity:1;color:rgb(226 232 240 / var(--tw-text-opacity, 1))}.text-slate-300{--tw-text-opacity:1;color:rgb(203 213 225 / var(--tw-text-opacity, 1))}.text-slate-400{--tw-text-opacity:1;color:rgb(148 163 184 / var(--tw-text-opacity, 1))}.text-slate-600{--tw-text-opacity:1;color:rgb(71 85 105 / var(--tw-text-opacity, 1))}.text-slate-950{--tw-text-opacity:1;color:rgb(2 6 23 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.opacity-60{opacity:0.6}.opacity-90{opacity:0.9}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-rose-900\/60{--tw-shadow-color:rgb(136 19 55 / 0.6);--tw-shadow:var(--tw-shadow-colored)}.backdrop-blur-md{--tw-backdrop-blur:blur(12px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.hover\:bg-cyan-500:hover{--tw-bg-opacity:1;background-color:rgb(6 182 212 / var(--tw-bg-opacity, 1))}.active\:scale-95:active{--tw-scale-x:.95;--tw-scale-y:.95;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@media (min-width: 640px){.sm\:p-8{padding:2rem}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-xs{font-size:0.75rem;line-height:1rem}}&lt;/style&gt;
+&lt;/head&gt;
+&lt;body class=&quot;h-[100dvh] w-screen flex flex-col items-center bg-slate-950 text-slate-100&quot;&gt;
+
+    &lt;!-- Top bar: full width. Row 1: name · score · best. Row 2: pieces queue in from the left, bombs from the right,
+         what&#x27;s in your hand sits in the middle. Items slide between slots when the queue moves. --&gt;
+    &lt;header class=&quot;flex-shrink-0 w-full max-w-2xl bg-slate-900/90 border border-slate-800 rounded-2xl px-3 pt-2 pb-2 z-10&quot;&gt;
+        &lt;div class=&quot;grid grid-cols-[1fr_auto_1fr] items-center leading-none mb-2.5&quot;&gt;
+            &lt;h1 class=&quot;text-[11px] font-black tracking-[0.12em] text-slate-400&quot;&gt;&lt;i class=&quot;fa-solid fa-arrows-spin mr-1&quot;&gt;&lt;/i&gt;ROTORBOMB&lt;/h1&gt;
+            &lt;span id=&quot;score&quot; role=&quot;status&quot; aria-label=&quot;Score&quot;&gt;0&lt;/span&gt;
+            &lt;span class=&quot;text-right text-[11px] font-bold uppercase tracking-wider text-slate-400&quot;&gt;Best &lt;b id=&quot;best&quot; class=&quot;text-sm font-black text-amber-300&quot;&gt;0&lt;/b&gt;&lt;/span&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;flex items-center justify-center gap-1.5&quot;&gt;
+            &lt;div class=&quot;slot-far w-8 h-8 bg-slate-950/50 border border-slate-800/60 rounded-lg p-1&quot;&gt;&lt;canvas id=&quot;q-far-piece&quot; class=&quot;w-full h-full opacity-60&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+            &lt;div class=&quot;slot-small w-9 h-9 bg-slate-950/70 border border-slate-800 rounded-lg p-1&quot;&gt;&lt;canvas id=&quot;q-near-piece&quot; class=&quot;w-full h-full opacity-90&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+            &lt;span class=&quot;text-slate-600 text-base font-black leading-none&quot;&gt;›&lt;/span&gt;
+            &lt;div id=&quot;active-piece-card&quot; class=&quot;slot-cur piece-card selected w-11 h-11 cursor-pointer bg-slate-900 border-2 border-cyan-500 rounded-xl p-1&quot;&gt;
+                &lt;canvas id=&quot;now-canvas&quot; class=&quot;w-full h-full&quot;&gt;&lt;/canvas&gt;
+            &lt;/div&gt;
+            &lt;span class=&quot;text-slate-600 text-base font-black leading-none&quot;&gt;‹&lt;/span&gt;
+            &lt;div class=&quot;relative&quot;&gt;
+                &lt;span id=&quot;bomb-type-label&quot; class=&quot;absolute -top-2.5 left-1/2 -translate-x-1/2 text-[8px] font-black uppercase tracking-wider leading-none whitespace-nowrap&quot;&gt;Bomb&lt;/span&gt;
+                &lt;div id=&quot;bomb-box&quot; class=&quot;bomb-box relative w-9 h-9 bg-slate-950 rounded-lg border border-slate-800&quot;&gt;
+                    &lt;div id=&quot;active-bomb-slot&quot; class=&quot;piece-card z-20 cursor-pointer rounded-md w-full h-full relative border-2 border-transparent&quot;&gt;
+                        &lt;canvas id=&quot;q-near-bomb&quot; class=&quot;w-full h-full absolute inset-0 z-10&quot;&gt;&lt;/canvas&gt;
+                        &lt;div id=&quot;bomb-count&quot; class=&quot;absolute -bottom-1.5 -right-1.5 bg-pink-600 px-1 rounded text-[9px] font-black text-white z-30 pointer-events-none leading-tight&quot;&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;slot-far w-8 h-8 bg-slate-950/50 border border-slate-800/60 rounded-lg p-0.5&quot;&gt;&lt;canvas id=&quot;q-far-bomb&quot; class=&quot;w-full h-full opacity-60&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+        &lt;/div&gt;
+    &lt;/header&gt;
+
+    &lt;div id=&quot;stage&quot; style=&quot;touch-action:none&quot;&gt;
+    &lt;!-- Left: pieces to go until the next bomb --&gt;
+    &lt;aside id=&quot;counter&quot;&gt;&lt;span id=&quot;pip-label&quot;&gt;Bomb in &lt;b&gt;3&lt;/b&gt;&lt;/span&gt;&lt;div id=&quot;pip-row&quot;&gt;&lt;div id=&quot;pips&quot;&gt;&lt;/div&gt;&lt;canvas id=&quot;next-bomb&quot; aria-hidden=&quot;true&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;&lt;/aside&gt;
+
+    &lt;!-- Main Game Board: sized in JS to the biggest square that fits --&gt;
+    &lt;main id=&quot;touch-area&quot; class=&quot;relative min-h-0 min-w-0 flex items-center justify-center overflow-hidden&quot;&gt;
+        &lt;div id=&quot;canvas-container&quot; class=&quot;relative rounded-xl bg-slate-900/50 border border-slate-800&quot;&gt;
+            &lt;div id=&quot;board-view&quot;&gt;&lt;canvas id=&quot;gameCanvas&quot; class=&quot;cursor-pointer&quot;&gt;&lt;/canvas&gt;&lt;/div&gt;
+            &lt;div id=&quot;blast-msg&quot; aria-live=&quot;polite&quot;&gt;&lt;span id=&quot;blast-num&quot;&gt;&lt;/span&gt;&lt;span id=&quot;blast-word&quot;&gt;&lt;/span&gt;&lt;span id=&quot;blast-pts&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+            &lt;div id=&quot;danger-banner&quot; class=&quot;hidden absolute top-3 left-1/2 z-20 pointer-events-none text-center bg-rose-600/95 border border-rose-300 text-white px-3 py-1.5 rounded-lg shadow-lg shadow-rose-900/60 whitespace-nowrap&quot;&gt;
+                &lt;div class=&quot;text-sm sm:text-base font-black tracking-wide&quot;&gt;&lt;i class=&quot;fa-solid fa-triangle-exclamation&quot;&gt;&lt;/i&gt; &lt;span id=&quot;danger-title&quot;&gt;DANGER! USE A BOMB&lt;/span&gt;&lt;/div&gt;
+                &lt;div id=&quot;danger-sub&quot; class=&quot;text-[11px] sm:text-xs font-bold&quot;&gt;Clear the red zone this move&lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div id=&quot;tuck-tip&quot; class=&quot;hidden absolute bottom-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none bg-amber-400 text-slate-950 text-xs font-black px-3 py-1.5 rounded-lg whitespace-nowrap&quot;&gt;
+                Keep holding and slide sideways to tuck it in
+            &lt;/div&gt;
+            &lt;div id=&quot;hint&quot; class=&quot;absolute bottom-2 left-1/2 -translate-x-1/2 z-20 pointer-events-none bg-slate-950/85 border border-slate-700 text-slate-200 text-[11px] font-semibold px-2.5 py-1 rounded-lg whitespace-nowrap&quot;&gt;
+                Slide to move · Pull down to drop&lt;br&gt;Tap anywhere to turn the board
+            &lt;/div&gt;
+        &lt;/div&gt;
+    &lt;/main&gt;
+
+    &lt;!-- Right: piece/bomb switch (the one in your hand is lit, the other greyed) and restart --&gt;
+    &lt;aside id=&quot;controls&quot;&gt;
+        &lt;button id=&quot;swap-btn&quot; aria-label=&quot;Switch between piece and bomb&quot;&gt;
+            &lt;span id=&quot;sw-knob&quot;&gt;&lt;/span&gt;
+            &lt;span id=&quot;sw-piece&quot; class=&quot;sw-half&quot;&gt;&lt;canvas id=&quot;switch-piece-canvas&quot;&gt;&lt;/canvas&gt;&lt;span id=&quot;sw-piece-text&quot;&gt;Piece&lt;/span&gt;&lt;/span&gt;
+            &lt;span id=&quot;sw-bomb&quot; class=&quot;sw-half&quot;&gt;&lt;canvas id=&quot;switch-bomb-canvas&quot;&gt;&lt;/canvas&gt;&lt;span id=&quot;sw-bomb-text&quot;&gt;Bomb&lt;/span&gt;&lt;/span&gt;
+        &lt;/button&gt;
+        &lt;button id=&quot;reset-board-btn&quot; aria-label=&quot;Restart&quot; class=&quot;ctrl bg-slate-800 border border-slate-700 text-slate-300&quot;&gt;&lt;span id=&quot;reset-label&quot;&gt;&lt;i class=&quot;fa-solid fa-arrow-rotate-left&quot;&gt;&lt;/i&gt;&lt;/span&gt;&lt;/button&gt;
+    &lt;/aside&gt;
+    &lt;/div&gt;
+
+    &lt;!-- Game Over Modal --&gt;
+    &lt;div id=&quot;game-over-modal&quot; class=&quot;hidden fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-50 p-4&quot;&gt;
+        &lt;div class=&quot;bg-slate-900 border border-slate-800 p-6 sm:p-8 rounded-3xl max-w-sm w-full text-center space-y-4&quot;&gt;
+            &lt;div class=&quot;text-sm font-black uppercase tracking-widest text-slate-400&quot;&gt;Game over&lt;/div&gt;
+            &lt;div&gt;
+                &lt;div class=&quot;text-xs text-slate-400 uppercase tracking-wider font-semibold&quot;&gt;Score&lt;/div&gt;
+                &lt;div id=&quot;final-score&quot; class=&quot;text-6xl font-black text-cyan-400 leading-none mt-1&quot;&gt;0&lt;/div&gt;
+                &lt;div id=&quot;best-line&quot; class=&quot;mt-2 text-sm font-bold text-slate-400&quot;&gt;Best: 0&lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;flex justify-center gap-2 text-sm text-slate-300&quot;&gt;
+                &lt;span&gt;Clears&lt;/span&gt;&lt;span id=&quot;final-rings&quot; class=&quot;font-black text-pink-500&quot;&gt;0&lt;/span&gt;
+            &lt;/div&gt;
+            &lt;button id=&quot;restart-btn&quot; class=&quot;w-full py-4 bg-cyan-600 hover:bg-cyan-500 text-lg font-black text-white rounded-xl transition-all active:scale-95&quot;&gt;
+                &lt;i class=&quot;fa-solid fa-rotate-right&quot;&gt;&lt;/i&gt; Try again
+            &lt;/button&gt;
+        &lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;script&gt;
+        const FULL_GRID = 21;
+        let GRID_SIZE, CENTER, CORE_MIN, CORE_MAX, SAFE_MIN, SAFE_MAX;   // set by setBoardSize()
+        const CORE_HIT_PAD = 1;               // extra cells around the core that still count as a core tap
+        const DANGER_WIDTH = 2;               // outer band of cells that counts as danger
+        function setBoardSize(n) {
+            GRID_SIZE = n;
+            CENTER = (n - 1) / 2;              // middle cell
+            CORE_MIN = CENTER - 1;             // 3x3 core around the middle
+            CORE_MAX = CENTER + 1;
+            SAFE_MIN = DANGER_WIDTH;
+            SAFE_MAX = n - 1 - DANGER_WIDTH;
+        }
+        setBoardSize(FULL_GRID);
+        let rotAnim = null;                    // { t0, from } — board swinging round after a rotate
+        const ROTATE_MS = 200;
+
+        // ---------- Bomb rules (change the numbers here) ----------
+        const BOMBS = {
+            start: 1,                 // bombs you hold at the start of a game
+            max: 2,                   // holding this many means your next move MUST be a bomb
+            // Pieces per bomb, by how many pieces you have placed this game (last row you have reached wins).
+            // It counts pieces, not score, so big blasts are never punished with dearer bombs.
+            pipsByPieces: [
+                { placed: 0, pips: 3 }, { placed: 15, pips: 4 }, { placed: 45, pips: 5 }, { placed: 90, pips: 6 },
+                { placed: 150, pips: 7 },     // 7 is the most a bomb ever costs
+            ],
+            // Big blasts pay you back: every this-many blocks cleared in one move also fills a pip.
+            // One move never pays more than one whole bomb.
+            blocksPerPip: 6,
+        };
+
+        // ---------- The ring (change on/off here) ----------
+        // One square ring is marked on the board. Fill all of it, in any colours, and it blasts without a bomb.
+        const RINGS_ON = false;
+        const RING_AT = 3;          // squares out from the centre square: 3 = a 9x9 ring, 32 squares round
+        const RING_GLOW = 0.7;      // from this full, the missing squares light up
+
+        // ---------- Starting layouts ----------
+        // 13x13 pictures centred on the board. # = core, R B G Y = colours. The top row is 2 cells short of the danger
+        // zone. Blocks must be stacked with no gaps towards the core. Layout 1 is always the first ever game.
+        const LAYOUT_COLORS = { R: &#x27;#ef4444&#x27;, B: &#x27;#3b82f6&#x27;, G: &#x27;#22c55e&#x27;, Y: &#x27;#eab308&#x27; };
+        const LAYOUTS = [
+            [ &#x27;......R......&#x27;,
+              &#x27;......RR.....&#x27;,
+              &#x27;......RB.....&#x27;,
+              &#x27;.....GBB.....&#x27;,
+              &#x27;.....GGB.....&#x27;,
+              &#x27;.....###.....&#x27;,
+              &#x27;.....###YY...&#x27;,
+              &#x27;.....###Y....&#x27;,
+              &#x27;......BB.....&#x27; ],
+            [ &#x27;......B......&#x27;,
+              &#x27;......B......&#x27;,
+              &#x27;......B......&#x27;,
+              &#x27;......BG.....&#x27;,
+              &#x27;.....RGG.....&#x27;,
+              &#x27;....R###.....&#x27;,
+              &#x27;....R###YY...&#x27;,
+              &#x27;.....###YY...&#x27;,
+              &#x27;.....G.......&#x27; ],
+            [ &#x27;.....YY......&#x27;,
+              &#x27;.....YYR.....&#x27;,
+              &#x27;.....BRR.....&#x27;,
+              &#x27;.....BRG.....&#x27;,
+              &#x27;.....BBG.....&#x27;,
+              &#x27;.....###R....&#x27;,
+              &#x27;.....###RR...&#x27;,
+              &#x27;....G###.....&#x27;,
+              &#x27;......YY.....&#x27; ],
+            [ &#x27;.......G.....&#x27;,
+              &#x27;......GG.....&#x27;,
+              &#x27;......GY.....&#x27;,
+              &#x27;......YY.....&#x27;,
+              &#x27;.....RRY.....&#x27;,
+              &#x27;.....###B....&#x27;,
+              &#x27;...BB###B....&#x27;,
+              &#x27;.....###B....&#x27;,
+              &#x27;.....RR......&#x27;,
+              &#x27;.....RG......&#x27; ],
+            [ &#x27;.....R.......&#x27;,
+              &#x27;.....RB......&#x27;,
+              &#x27;.....RB......&#x27;,
+              &#x27;.....RBY.....&#x27;,
+              &#x27;.....GBY.....&#x27;,
+              &#x27;....G###Y....&#x27;,
+              &#x27;....G###Y....&#x27;,
+              &#x27;.....###.....&#x27;,
+              &#x27;......RR.....&#x27; ],
+        ];
+        const LAYOUT_OFFSET = (FULL_GRID - 13) / 2;
+        const FIRST_GAME_KEY = &#x27;rotorbomb_played&#x27;;
+        let firstGame = true;                  // until a piece has been placed on this device
+        try { firstGame = localStorage.getItem(FIRST_GAME_KEY) !== &#x27;1&#x27;; } catch (e) {}
+
+        function turnedGrid(g) {
+            const n = g.length, out = Array.from({ length: n }, () =&gt; Array(n).fill(null));
+            for (let r = 0; r &lt; n; r++) for (let c = 0; c &lt; n; c++) out[c][n - 1 - r] = g[r][c];
+            return out;
+        }
+        function buildStartGrid(index, turns) {
+            let g = Array.from({ length: FULL_GRID }, () =&gt; Array(FULL_GRID).fill(null));
+            LAYOUTS[index].forEach((row, y) =&gt; [...row].forEach((ch, x) =&gt; {
+                if (LAYOUT_COLORS[ch]) g[y + LAYOUT_OFFSET][x + LAYOUT_OFFSET] = { color: LAYOUT_COLORS[ch], isBomb: false, isOmniBomb: false };
+            }));
+            for (let i = 0; i &lt; turns; i++) g = turnedGrid(g);
+            return g;
+        }
+
+        const PIECE_COLORS = [&#x27;#ef4444&#x27;, &#x27;#3b82f6&#x27;, &#x27;#22c55e&#x27;, &#x27;#eab308&#x27;];
+        const PIECE_SHAPES = [
+            [[1, 1, 1, 1]], [[1, 1], [1, 1]], [[0, 1, 0], [1, 1, 1]],
+            [[1, 0, 0], [1, 1, 1]], [[0, 0, 1], [1, 1, 1]], [[0, 1, 1], [1, 1, 0]],
+            [[1, 1, 0], [0, 1, 1]], [[1, 1, 1]], [[1, 1], [1, 0]], [[1]]
+        ];
+
+        let grid = [];
+        let hoverColumn = Math.floor(CENTER);
+        let selectedIsBomb = false;
+        let activeBomb = null;
+        let bombQueue = [null, null];
+        let piecesTowardBomb = 0;
+        let bombsHeld = BOMBS.start;           // activeBomb is the next one you&#x27;d use; bombQueue[0] is the 2nd when you hold 2
+        let piecesPlaced = 0;
+        let pipsNeeded = BOMBS.pipsByPieces[0].pips;
+        const mustBomb = () =&gt; bombsHeld &gt;= BOMBS.max;
+        function pipsForNow() {
+            let n = BOMBS.pipsByPieces[0].pips;
+            for (const step of BOMBS.pipsByPieces) if (piecesPlaced &gt;= step.placed) n = step.pips;
+            return n;
+        }
+        let lastTime = performance.now();
+        let timerFrameId = null;
+        let pieceQueue = [null, null, null];
+        let score = 0;
+        let ringsCleared = 0;
+        let particles = [];
+        let isResolving = false;
+        let dangerWarning = false;
+        let gameOver = false;
+        const pull = { active: false, progress: 0, armed: false };   // pull-to-drop state, drawn on the board
+        let hintShown = true;
+        let tuckLearned = false;     // the tuck tip shows until the player has done one (remembered on this device)
+        try { tuckLearned = localStorage.getItem(&#x27;rotorbomb_tucked&#x27;) === &#x27;1&#x27;; } catch (e) {}
+
+        const canvas = document.getElementById(&#x27;gameCanvas&#x27;);
+        const ctx = canvas.getContext(&#x27;2d&#x27;);
+        const scoreElem = document.getElementById(&#x27;score&#x27;);
+        const gameOverModal = document.getElementById(&#x27;game-over-modal&#x27;);
+
+        class SoundFX {
+            constructor() { this.ctx = null; }
+            init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+            playTone(type, f1, f2, dur, vol) {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(f1, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(f2, this.ctx.currentTime + dur);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + dur);
+            }
+            playDrop() { this.playTone(&#x27;triangle&#x27;, 220, 80, 0.15, 0.3); }
+            playClear() { this.playTone(&#x27;sine&#x27;, 440, 880, 0.3, 0.4); }
+            playCollapse(dur) { this.playTone(&#x27;triangle&#x27;, 150, 55, dur, 0.35); }
+            playRotate() { this.playTone(&#x27;sine&#x27;, 320, 440, 0.08, 0.18); }
+            playWarning() { this.playTone(&#x27;square&#x27;, 660, 330, 0.25, 0.15); setTimeout(() =&gt; this.playTone(&#x27;square&#x27;, 660, 330, 0.25, 0.15), 280); }
+            playSafe() { this.playTone(&#x27;sine&#x27;, 520, 1040, 0.2, 0.25); }
+            playGameOver() { this.playTone(&#x27;sawtooth&#x27;, 300, 60, 0.7, 0.25); }
+        }
+        const sfx = new SoundFX();
+
+        function generateRandomPiece() {
+            const color = PIECE_COLORS[Math.floor(Math.random() * PIECE_COLORS.length)];
+            const shape = PIECE_SHAPES[Math.floor(Math.random() * PIECE_SHAPES.length)];
+            // Pieces can&#x27;t be spun by the player, so each one arrives already facing a random way
+            let s = shape.map(r =&gt; [...r]);
+            for (let i = Math.floor(Math.random() * 4); i &gt; 0; i--) s = s[0].map((_, c) =&gt; s.map(r =&gt; r[c]).reverse());
+            return { shape: s, color, isBomb: false, isOmniBomb: false };
+        }
+
+        // Bomb mix: rainbow bombs clear 3 whole columns whatever the colour; colour bombs clear a same-colour group.
+        const RAINBOW_BOMB_CHANCE = 0.2;
+        function generateRandomBomb() {
+            if (Math.random() &lt; RAINBOW_BOMB_CHANCE) {
+                return { shape: [[1]], color: &#x27;#ffffff&#x27;, isBomb: false, isOmniBomb: true, lines: 3 };
+            }
+            const color = PIECE_COLORS[Math.floor(Math.random() * PIECE_COLORS.length)];
+            return { shape: [[1]], color, isBomb: true, isOmniBomb: false };
+        }
+
+        function initGame() {
+            aimTarget = Math.floor(CENTER);
+            tuck = null; tuckOptions = null;
+            // First ever game: layout 1 with the arm pointing up. After that: a random layout, turned a random way.
+            grid = firstGame ? buildStartGrid(0, 0)
+                             : buildStartGrid(Math.floor(Math.random() * LAYOUTS.length), Math.floor(Math.random() * 4));
+            score = 0;
+            ringsCleared = 0;
+            hoverColumn = Math.floor(CENTER);
+            selectedIsBomb = false;
+            document.getElementById(&#x27;blast-msg&#x27;).style.animation = &#x27;none&#x27;;
+            particles = [];
+            isResolving = false;
+            dangerWarning = false;
+            gameOver = false;
+            document.getElementById(&#x27;danger-banner&#x27;).classList.add(&#x27;hidden&#x27;);
+            hintShown = true;
+            document.getElementById(&#x27;hint&#x27;).style.opacity = &#x27;1&#x27;;
+
+            scoreRun++;
+            scoreElem.textContent = &#x27;0&#x27;;
+            showBest();
+            gameOverModal.classList.add(&#x27;hidden&#x27;);
+
+            pieceQueue = [generateRandomPiece(), generateRandomPiece(), generateRandomPiece()];
+            activeBomb = generateRandomBomb();
+            bombQueue = [generateRandomBomb(), generateRandomBomb()];
+            if (firstGame) {
+                // The first two bombs match the long arm, so a new player&#x27;s first blasts always have a target
+                activeBomb = { shape: [[1]], color: LAYOUT_COLORS.R, isBomb: true, isOmniBomb: false };
+                bombQueue[0] = { shape: [[1]], color: LAYOUT_COLORS.B, isBomb: true, isOmniBomb: false };
+            }
+            piecesTowardBomb = 0;
+            bombsHeld = BOMBS.start;
+            piecesPlaced = 0;
+            pipsNeeded = pipsForNow();
+            pipFills = [];
+            settlePips();
+
+            if (timerFrameId) cancelAnimationFrame(timerFrameId);
+            lastTime = performance.now();
+            timerFrameId = requestAnimationFrame(updateLoop);
+
+            resizeCanvas();
+            updateSelectionUI();
+            render();
+        }
+
+        function updateLoop(time) {
+            const dt = Math.min((time - lastTime) / 1000, 0.1);
+            lastTime = time;
+
+            if (particles.length &gt; 0 || dangerWarning || selectedIsBomb || pull.active || rotAnim || slide) render();
+            timerFrameId = requestAnimationFrame(updateLoop);
+        }
+
+        // ---------- Bomb pips ----------
+        // The rules update instantly; these animations only catch the picture up, so they never hold up the next move.
+        let pipFills = [];        // colour of each filled pip
+        let pipRun = 0;           // changes whenever an older animation should stop
+        function drawPips(fills, count) {
+            const box = document.getElementById(&#x27;pips&#x27;);
+            box.classList.toggle(&#x27;many&#x27;, count &gt;= 7);
+            box.replaceChildren(...Array.from({ length: count }, (_, i) =&gt; {
+                const d = document.createElement(&#x27;div&#x27;);
+                d.className = &#x27;pip&#x27; + (fills[i] ? &#x27; full&#x27; : &#x27;&#x27;);
+                if (fills[i]) d.style.background = fills[i];
+                return d;
+            }));
+        }
+        function settlePips() {
+            pipRun++;
+            document.querySelectorAll(&#x27;.pip-fly&#x27;).forEach(e =&gt; e.remove());
+            drawPips(pipFills, pipsNeeded);
+        }
+        function flyBlock(from, to, color, ms, delay = 0) {
+            const el = document.createElement(&#x27;div&#x27;);
+            el.className = &#x27;pip-fly&#x27;;
+            el.style.background = color;
+            document.body.appendChild(el);
+            const at = (p, s) =&gt; `translate(${p.x - 9}px, ${p.y - 9}px) scale(${s})`;
+            const mid = { x: (from.x + to.x) / 2 + (from.x &lt; to.x ? -24 : 24), y: (from.y + to.y) / 2 };
+            const a = el.animate([{ transform: at(from, 1.5) }, { transform: at(mid, 1.3), offset: 0.5 }, { transform: at(to, 0.7) }],
+                { duration: ms, delay, fill: &#x27;both&#x27;, easing: &#x27;cubic-bezier(0.4, 0, 0.6, 1)&#x27; });
+            return a.finished.then(() =&gt; el.remove(), () =&gt; el.remove());
+        }
+        const middleOf = (el) =&gt; { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; };
+        const replay = (el, cls) =&gt; { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+
+        // Fill pips from a placed piece (one) or a big blast (several). Filling the last one earns a bomb.
+        function gainPips(cells, color, n) {
+            if (n &lt; 1) return;
+            const before = pipFills, count = pipsNeeded;
+            const used = Math.min(n, count - before.length), earned = before.length + used &gt;= count;
+            pipFills = [...before, ...Array(used).fill(color)];
+            if (earned) {
+                bombsHeld++;
+                pipsNeeded = pipsForNow();
+                // Whatever is left over starts the next bomb, but can&#x27;t finish it
+                pipFills = Array(Math.min(n - used, pipsNeeded - 1)).fill(color);
+                if (mustBomb() &amp;&amp; navigator.vibrate) navigator.vibrate([30, 40, 30]);
+            }
+            piecesTowardBomb = pipFills.length;
+            animatePips(cells, color, before, used, count, earned);
+        }
+
+        // before = pips already filled, used = pips being filled now, count = pips shown, earned = did this complete a bomb?
+        async function animatePips(cells, color, before, used, count, earned) {
+            settlePips();
+            const run = pipRun;
+            drawPips(before, count);
+            const b = canvas.getBoundingClientRect(), cs = b.width / GRID_SIZE;
+            const avg = k =&gt; cells.reduce((t, c) =&gt; t + c[k], 0) / cells.length + 0.5;
+            const from = { x: b.left + avg(&#x27;x&#x27;) * cs, y: b.top + Math.max(0, avg(&#x27;y&#x27;)) * cs };
+            const pips = [...document.getElementById(&#x27;pips&#x27;).children];
+            await Promise.all(Array.from({ length: used }, async (_, i) =&gt; {
+                const pip = pips[before.length + i];
+                await flyBlock(from, middleOf(pip), color, 340, i * 90);
+                if (run !== pipRun) return;
+                pip.classList.add(&#x27;full&#x27;); pip.style.background = color;
+                pip.animate([{ transform: &#x27;scale(1)&#x27; }, { transform: &#x27;scale(1.5)&#x27; }, { transform: &#x27;scale(1)&#x27; }], { duration: 200 });
+                const f = 110 * (before.length + i);
+                sfx.playTone(&#x27;sine&#x27;, 500 + f, 620 + f, 0.08, 0.2);
+            }));
+            if (run !== pipRun || !earned) return;
+            // Last pip: all of them fly together into the bomb slot
+            await new Promise(res =&gt; setTimeout(res, 160));
+            if (run !== pipRun) return;
+            const starts = pips.map(middleOf), fills = [...before, ...Array(used).fill(color)];
+            const box = document.getElementById(&#x27;bomb-box&#x27;);
+            drawPips(pipFills, pipsNeeded);
+            await Promise.all(starts.map((s, i) =&gt; flyBlock(s, middleOf(box), fills[i], 240, i * 35)));
+            if (run !== pipRun) return;
+            sfx.playSafe();
+            if (mustBomb()) { replay(box, &#x27;must-shake&#x27;); replay(document.getElementById(&#x27;active-piece-card&#x27;), &#x27;must-shake&#x27;); }
+            else replay(box, &#x27;now-pop&#x27;);
+        }
+
+        function updateSelectionUI() {
+            if (mustBomb()) selectedIsBomb = true;
+            else if (bombsHeld === 0) selectedIsBomb = false;
+            const forced = mustBomb();
+            const spare = bombsHeld - (selectedIsBomb ? 1 : 0);     // bombs held besides the one in your hand
+
+            // Right-hand bomb slot: lit with a count while you hold a spare, faded while it&#x27;s still to be earned
+            const slot = document.getElementById(&#x27;active-bomb-slot&#x27;);
+            slot.classList.toggle(&#x27;opacity-40&#x27;, spare === 0);
+            slot.classList.toggle(&#x27;bomb-ready-pulse&#x27;, dangerWarning &amp;&amp; !selectedIsBomb &amp;&amp; bombsHeld &gt; 0);
+            document.getElementById(&#x27;bomb-box&#x27;).classList.toggle(&#x27;held&#x27;, spare &gt; 0);
+            const count = document.getElementById(&#x27;bomb-count&#x27;);
+            count.textContent = &#x27;×&#x27; + spare;
+            count.classList.toggle(&#x27;hidden&#x27;, spare === 0);
+
+            const label = document.getElementById(&#x27;pip-label&#x27;);
+            if (forced) label.textContent = &#x27;Use a bomb!&#x27;;
+            else label.innerHTML = `Bomb in &lt;b&gt;${pipsNeeded - piecesTowardBomb}&lt;/b&gt;`;
+            label.style.color = forced ? &#x27;#f472b6&#x27; : &#x27;&#x27;;
+
+            // Middle slot border: cyan for a piece, pink for a bomb
+            document.getElementById(&#x27;active-piece-card&#x27;).style.borderColor = selectedIsBomb ? &#x27;#ec4899&#x27; : &#x27;#06b6d4&#x27;;
+            renderHeader();
+
+            // Switch: the one in your hand is lit. With 2 bombs it switches between the bombs instead.
+            const knob = document.getElementById(&#x27;sw-knob&#x27;);
+            knob.classList.toggle(&#x27;on-bomb&#x27;, selectedIsBomb);
+            knob.style.background = selectedIsBomb ? &#x27;#db2777&#x27; : &#x27;#0891b2&#x27;;
+            document.getElementById(&#x27;sw-piece&#x27;).classList.toggle(&#x27;sw-off&#x27;, selectedIsBomb &amp;&amp; !forced);
+            document.getElementById(&#x27;sw-bomb&#x27;).classList.toggle(&#x27;sw-off&#x27;, !selectedIsBomb &amp;&amp; bombsHeld === 0);
+            document.getElementById(&#x27;sw-piece-text&#x27;).textContent = forced ? &#x27;Swap&#x27; : &#x27;Piece&#x27;;
+            document.getElementById(&#x27;sw-bomb-text&#x27;).textContent = bombsHeld === 0 ? &#x27;None&#x27; : &#x27;Bomb&#x27;;
+            document.getElementById(&#x27;swap-btn&#x27;).classList.toggle(&#x27;bomb-ready-pulse&#x27;, dangerWarning &amp;&amp; !selectedIsBomb &amp;&amp; bombsHeld &gt; 0);
+        }
+
+        // Switch between piece and bomb. Holding 2 bombs you must use one, so it swaps which bomb is in your hand.
+        function toggleBomb() {
+            if (isResolving || gameOver || bombsHeld === 0) return;
+            if (mustBomb()) [activeBomb, bombQueue[0]] = [bombQueue[0], activeBomb];
+            else selectedIsBomb = !selectedIsBomb;
+            updateSelectionUI();
+            render();
+        }
+
+        const BOARD_MAX = 760;   // stop growing on tablets/desktop
+        const FRAME = 6;         // 1px border + 2px padding on each side of the board frame
+        const EDGE_PEEK = 1;        // how much of the danger zone shows on each side, in cells (it is 2 deep)
+        const MSG_ROOM = 18;        // space kept above the board for the blast message
+        let viewSize = 0;           // side of the visible board, in px
+        function resizeCanvas() {
+            // The board is the biggest square that fits between the bars, on any screen ratio. Cells are sized so the safe
+            // square plus one ring of danger zone fills it; the outermost ring of the grid is off the edge.
+            const container = document.getElementById(&#x27;canvas-container&#x27;);
+            const stage = document.getElementById(&#x27;stage&#x27;).getBoundingClientRect();
+            const beside = Math.min(stage.width - 100, stage.height - MSG_ROOM), under = Math.min(stage.width, stage.height - 50 - MSG_ROOM);
+            // Bars go beside the board unless putting them under it makes the board clearly bigger
+            const side = beside &gt;= Math.min(under, BOARD_MAX) * 0.92;
+            document.body.classList.toggle(&#x27;side&#x27;, side);
+            document.body.classList.toggle(&#x27;below&#x27;, !side);
+            // Tall screens have spare height under the board: give it to the bomb counter, never taking any from the board
+            const spareH = stage.height - 6 - MSG_ROOM - Math.min(stage.width, BOARD_MAX);
+            document.body.style.setProperty(&#x27;--bar&#x27;, Math.max(44, Math.min(60, Math.floor(spareH))) + &#x27;px&#x27;);
+            const area = document.getElementById(&#x27;touch-area&#x27;).getBoundingClientRect();
+            const view = Math.max(GRID_SIZE * 8, Math.floor(Math.min(area.width, area.height - MSG_ROOM, BOARD_MAX)) - FRAME);
+            const cell = Math.floor(view / (SAFE_MAX - SAFE_MIN + 1 + EDGE_PEEK * 2));   // whole pixels keep grid lines crisp
+            const inner = cell * GRID_SIZE;
+            viewSize = view;
+            container.style.width = (view + FRAME) + &#x27;px&#x27;;
+            container.style.height = (view + FRAME) + &#x27;px&#x27;;
+            canvas.style.width = inner + &#x27;px&#x27;;
+            canvas.style.height = inner + &#x27;px&#x27;;
+            // Centre the board on the whole screen, or as near as the bars allow (leaving room above for the blast message)
+            const slack = (area.height - view - FRAME) / 2;
+            const shift = window.innerHeight / 2 - (area.top + area.height / 2);
+            const top = Math.round(Math.max(Math.min(MSG_ROOM - slack, slack), Math.min(slack, shift))) + &#x27;px&#x27;;
+            container.style.top = top;
+            document.body.style.setProperty(&#x27;--board-shift&#x27;, top);
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = Math.round(inner * dpr);
+            canvas.height = Math.round(inner * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            renderQueueCanvases();
+            renderBombCanvases();
+        }
+
+        // ---------- Bomb artwork ----------
+        // One drawing used everywhere (board, ghost, queue, bomb button) so a bomb always looks like a bomb.
+        // Colour bomb: round bomb in its colour, fuse + spark. Column bomb: rainbow bomb with a ↕ arrow (clears 3 columns).
+        const COLOR_NAMES = { &#x27;#ef4444&#x27;: &#x27;Red&#x27;, &#x27;#3b82f6&#x27;: &#x27;Blue&#x27;, &#x27;#22c55e&#x27;: &#x27;Green&#x27;, &#x27;#eab308&#x27;: &#x27;Yellow&#x27; };
+        function drawBomb(g, cx, cy, s, bomb, sparkScale = 1) {
+            const r = s * 0.33;
+            const bx = cx - s * 0.04, by = cy + s * 0.07;
+            const ang = -Math.PI / 4;
+            const capX = bx + Math.cos(ang) * r * 0.92, capY = by + Math.sin(ang) * r * 0.92;
+            const endX = capX + s * 0.13, endY = capY - s * 0.15;
+            g.save();
+            g.lineCap = &#x27;round&#x27;;
+
+            // Fuse
+            g.strokeStyle = &#x27;#e7e5e4&#x27;;
+            g.lineWidth = Math.max(1, s * 0.055);
+            g.beginPath();
+            g.moveTo(capX, capY);
+            g.quadraticCurveTo(capX + s * 0.15, capY - s * 0.02, endX, endY);
+            g.stroke();
+
+            // Body
+            if (bomb.isOmniBomb) {
+                let fill;
+                if (g.createConicGradient) {
+                    fill = g.createConicGradient(0, bx, by);
+                    fill.addColorStop(0, &#x27;#ef4444&#x27;); fill.addColorStop(0.25, &#x27;#eab308&#x27;);
+                    fill.addColorStop(0.5, &#x27;#22c55e&#x27;); fill.addColorStop(0.75, &#x27;#3b82f6&#x27;); fill.addColorStop(1, &#x27;#ef4444&#x27;);
+                } else {
+                    fill = g.createLinearGradient(bx - r, by - r, bx + r, by + r);
+                    fill.addColorStop(0, &#x27;#ef4444&#x27;); fill.addColorStop(0.33, &#x27;#eab308&#x27;);
+                    fill.addColorStop(0.66, &#x27;#22c55e&#x27;); fill.addColorStop(1, &#x27;#3b82f6&#x27;);
+                }
+                g.fillStyle = fill;
+            } else {
+                g.fillStyle = bomb.color;
+            }
+            g.beginPath(); g.arc(bx, by, r, 0, Math.PI * 2); g.fill();
+            g.lineWidth = Math.max(1.2, s * 0.07);
+            g.strokeStyle = &#x27;#020617&#x27;;
+            g.stroke();
+
+            // Fuse cap
+            g.save();
+            g.translate(capX, capY); g.rotate(ang + Math.PI / 2);
+            g.fillStyle = &#x27;#334155&#x27;; g.strokeStyle = &#x27;#020617&#x27;; g.lineWidth = Math.max(0.8, s * 0.035);
+            g.beginPath(); g.roundRect(-r * 0.34, -r * 0.2, r * 0.68, r * 0.4, r * 0.08); g.fill(); g.stroke();
+            g.restore();
+
+            // Shine
+            g.fillStyle = &#x27;rgba(255, 255, 255, 0.6)&#x27;;
+            g.beginPath(); g.ellipse(bx - r * 0.38, by - r * 0.34, r * 0.24, r * 0.15, -Math.PI / 4, 0, Math.PI * 2); g.fill();
+
+            // Line bomb marker: white up-down arrow; the wide (3-line) bomb gets an extra bar either side
+            if (bomb.isOmniBomb &amp;&amp; (bomb.lines || 3) === 3) {
+                g.strokeStyle = &#x27;#ffffff&#x27;;
+                g.lineWidth = Math.max(1, s * 0.05);
+                for (const dx of [-r * 0.5, r * 0.5]) {
+                    g.beginPath(); g.moveTo(bx + dx, by - r * 0.38); g.lineTo(bx + dx, by + r * 0.38); g.stroke();
+                }
+            }
+            if (bomb.isOmniBomb) {
+                const h = r * 0.62, w = r * 0.32;
+                g.strokeStyle = &#x27;#ffffff&#x27;; g.fillStyle = &#x27;#ffffff&#x27;;
+                g.lineWidth = Math.max(1, s * 0.06);
+                g.beginPath(); g.moveTo(bx, by - h * 0.55); g.lineTo(bx, by + h * 0.55); g.stroke();
+                g.beginPath(); g.moveTo(bx, by - h); g.lineTo(bx - w, by - h * 0.45); g.lineTo(bx + w, by - h * 0.45); g.closePath(); g.fill();
+                g.beginPath(); g.moveTo(bx, by + h); g.lineTo(bx - w, by + h * 0.45); g.lineTo(bx + w, by + h * 0.45); g.closePath(); g.fill();
+            }
+
+            // Spark at the end of the fuse
+            const sp = s * 0.11 * sparkScale;
+            g.fillStyle = &#x27;#fde047&#x27;;
+            g.beginPath();
+            for (let i = 0; i &lt; 8; i++) {
+                const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+                const rr = i % 2 === 0 ? sp : sp * 0.42;
+                const px = endX + Math.cos(a) * rr, py = endY + Math.sin(a) * rr;
+                if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+            }
+            g.closePath(); g.fill();
+            g.fillStyle = &#x27;#ffffff&#x27;;
+            g.beginPath(); g.arc(endX, endY, sp * 0.3, 0, Math.PI * 2); g.fill();
+            g.restore();
+        }
+
+        // A bomb sitting on the board: tinted cell in its colour (so it still reads as part of that colour group) + bomb icon
+        function drawBombCell(x, y, cellSize, bomb, alpha = 1) {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = bomb.isOmniBomb ? &#x27;#0f172a&#x27; : bomb.color + &#x27;59&#x27;;
+            ctx.beginPath(); ctx.roundRect(x * cellSize + 1, y * cellSize + 1, cellSize - 2, cellSize - 2, 3); ctx.fill();
+            ctx.strokeStyle = bomb.isOmniBomb ? &#x27;#ffffff&#x27; : bomb.color; ctx.lineWidth = 1.2;
+            ctx.stroke();
+            drawBomb(ctx, (x + 0.5) * cellSize, (y + 0.5) * cellSize, cellSize * 1.3, bomb);
+            ctx.restore();
+        }
+
+        function bombLabel(bomb) {
+            if (!bomb) return { text: &#x27;&#x27;, color: &#x27;#94a3b8&#x27; };
+            if (bomb.isOmniBomb) return (bomb.lines || 3) === 1
+                ? { text: &#x27;Line bomb&#x27;, color: &#x27;#f0abfc&#x27; }
+                : { text: &#x27;3-line bomb&#x27;, color: &#x27;#f0abfc&#x27; };
+            return { text: (COLOR_NAMES[bomb.color] || &#x27;&#x27;) + &#x27; bomb&#x27;, color: bomb.color };
+        }
+
+        // Draw a piece or a bomb into one of the small canvases
+        function drawItem(id, item, bombY = 0.5) {
+            const c = document.getElementById(id);
+            if (!c) return;
+            const dpr = window.devicePixelRatio || 1;
+            const rect = c.getBoundingClientRect();
+            c.width = rect.width * dpr;
+            c.height = rect.height * dpr;
+            const g = c.getContext(&#x27;2d&#x27;);
+            g.setTransform(dpr, 0, 0, dpr, 0, 0);
+            g.clearRect(0, 0, rect.width, rect.height);
+            if (!item) return;
+            if (item.isBomb || item.isOmniBomb) {
+                drawBomb(g, rect.width / 2, rect.height * bombY, Math.min(rect.width, rect.height) * 1.05, item);
+                return;
+            }
+            const rows = item.shape.length, cols = item.shape[0].length;
+            const cs = Math.min((rect.width - 4) / cols, (rect.height - 4) / rows);
+            const sx = (rect.width - cols * cs) / 2, sy = (rect.height - rows * cs) / 2;
+            g.fillStyle = item.color;
+            for (let r = 0; r &lt; rows; r++) for (let col = 0; col &lt; cols; col++) {
+                if (!item.shape[r][col]) continue;
+                g.beginPath(); g.roundRect(sx + col * cs + 1, sy + r * cs + 1, cs - 2, cs - 2, 2); g.fill();
+            }
+        }
+
+        // Top bar + switch. Whatever is in your hand is in the middle; the rest queue up beside it.
+        // When things move along the queue, each item slides from the slot it was in (new ones slide in from the edge).
+        const SLOTS = [&#x27;q-far-piece&#x27;, &#x27;q-near-piece&#x27;, &#x27;now-canvas&#x27;, &#x27;q-near-bomb&#x27;, &#x27;q-far-bomb&#x27;];
+        let lastSlotItems = {};
+        let pendingSlide = null, slideScheduled = false;
+        function renderHeader() {
+            const b = selectedIsBomb;
+            const nearBomb = b ? bombQueue[0] : activeBomb;
+            const items = {
+                &#x27;q-far-piece&#x27;: b ? pieceQueue[1] : pieceQueue[2],
+                &#x27;q-near-piece&#x27;: b ? pieceQueue[0] : pieceQueue[1],
+                &#x27;now-canvas&#x27;: b ? activeBomb : pieceQueue[0],
+                &#x27;q-near-bomb&#x27;: nearBomb,
+                &#x27;q-far-bomb&#x27;: b ? bombQueue[1] : bombQueue[0],
+            };
+            for (const id of SLOTS) drawItem(id, items[id]);
+            // One move can redraw the bar several times; slide once, from the last settled state to the final one
+            pendingSlide = items;
+            if (!slideScheduled) { slideScheduled = true; queueMicrotask(() =&gt; { slideScheduled = false; slideQueue(pendingSlide); }); }
+            const lbl = document.getElementById(&#x27;bomb-type-label&#x27;);
+            const { text, color } = bombLabel(nearBomb);
+            lbl.textContent = text; lbl.style.color = color;
+            drawItem(&#x27;switch-piece-canvas&#x27;, mustBomb() ? bombQueue[0] : pieceQueue[0]);
+            drawItem(&#x27;switch-bomb-canvas&#x27;, activeBomb);
+            drawItem(&#x27;next-bomb&#x27;, [activeBomb, ...bombQueue][bombsHeld]);     // the bomb these pips are earning
+        }
+        function slideQueue(items) {
+            const rects = {};
+            for (const id of SLOTS) rects[id] = document.getElementById(id).getBoundingClientRect();
+            const centre = r =&gt; r.left + r.width / 2;
+            const gap = centre(rects[&#x27;q-near-piece&#x27;]) - centre(rects[&#x27;q-far-piece&#x27;]);
+            for (const [i, id] of SLOTS.entries()) {
+                const item = items[id];
+                if (!item || lastSlotItems[id] === item) continue;
+                const from = SLOTS.find(s =&gt; lastSlotItems[s] === item);
+                const c = document.getElementById(id);
+                const endOpacity = getComputedStyle(c).opacity;
+                let dx, scale = 1, startOpacity = endOpacity;
+                if (from) {
+                    dx = centre(rects[from]) - centre(rects[id]);
+                    scale = rects[from].width / rects[id].width;
+                } else {
+                    dx = i &lt; 2 ? -gap : gap;          // brand new: pieces arrive from the left, bombs from the right
+                    startOpacity = 0;
+                }
+                if (c.animate) c.animate(
+                    [{ transform: `translateX(${dx}px) scale(${scale})`, opacity: startOpacity },
+                     { transform: &#x27;none&#x27;, opacity: endOpacity }],
+                    { duration: 260, easing: &#x27;cubic-bezier(0.2, 0.8, 0.2, 1)&#x27; });
+            }
+            lastSlotItems = items;
+        }
+        const renderQueueCanvases = renderHeader;
+        const renderBombCanvases = renderHeader;
+
+        function getSelectedPiece() {
+            return selectedIsBomb ? activeBomb : pieceQueue[0];
+        }
+
+        function rotateBoard(deg = 90) {
+            if (isResolving || gameOver) return;
+            sfx.init();
+            sfx.playRotate();
+            const newGrid = Array.from({ length: GRID_SIZE }, () =&gt; Array(GRID_SIZE).fill(null));
+            for (let r = 0; r &lt; GRID_SIZE; r++) {
+                for (let c = 0; c &lt; GRID_SIZE; c++) {
+                    if (deg &gt; 0) newGrid[c][GRID_SIZE - 1 - r] = grid[r][c];
+                    else newGrid[GRID_SIZE - 1 - c][r] = grid[r][c];
+                }
+            }
+            grid = newGrid;
+            // The grid has already turned; draw it starting from the old angle and swing it into place
+            rotAnim = { t0: performance.now(), from: -deg * Math.PI / 180 };
+            render();
+        }
+
+        function getPieceGridCellsAt(shape, startX, startY) {
+            const cells = [];
+            for (let r = 0; r &lt; shape.length; r++) {
+                for (let c = 0; c &lt; shape[0].length; c++) {
+                    if (shape[r][c]) cells.push({ x: startX + c, y: startY + r });
+                }
+            }
+            return cells;
+        }
+
+        function isValidPlacement(cells) {
+            for (const cell of cells) {
+                if (cell.x &lt; 0 || cell.x &gt;= GRID_SIZE || cell.y &gt;= GRID_SIZE) return false;
+                if (cell.y &gt;= 0) {
+                    if (cell.x &gt;= CORE_MIN &amp;&amp; cell.x &lt;= CORE_MAX &amp;&amp; cell.y &gt;= CORE_MIN &amp;&amp; cell.y &lt;= CORE_MAX) return false;
+                    if (grid[cell.y][cell.x] !== null) return false;
+                }
+            }
+            return true;
+        }
+
+        // Aim at the column nearest the finger where the piece can actually land.
+        // If the finger slides past the edge of anything landable, the ghost stays at the closest valid spot.
+        let aimTarget = Math.floor(CENTER);
+        function aimAt(col) {
+            aimTarget = col;
+            tuck = null;
+            const original = hoverColumn;
+            for (let d = 0; d &lt; GRID_SIZE; d++) {
+                for (const c of (d === 0 ? [col] : [col - d, col + d])) {
+                    if (c &lt; 0 || c &gt;= GRID_SIZE) continue;
+                    hoverColumn = c;
+                    if (computeDropPlacement()) return;
+                }
+            }
+            hoverColumn = original;   // nothing landable anywhere: leave it
+        }
+
+        // ---------- Tucking (sliding sideways into gaps, like Tetris) ----------
+        // A tuck = fall down a column, slide sideways up to TUCK_REACH cells, then settle on whatever is below.
+        // Only spots you could NOT reach by dropping straight down count.
+        const TUCK_REACH = 3;
+        let tuck = null;            // the tuck being shown right now, or null for a straight drop
+        let tuckOptions = null;     // { left: [...], right: [...] } for the piece being pulled, nearest first
+
+        function isSupported(cells) {
+            return cells.some(c =&gt; {
+                const y = c.y + 1;
+                if (y &lt; 0 || y &gt;= GRID_SIZE) return false;
+                return (c.x &gt;= CORE_MIN &amp;&amp; c.x &lt;= CORE_MAX &amp;&amp; y &gt;= CORE_MIN &amp;&amp; y &lt;= CORE_MAX) || grid[y][c.x] !== null;
+            });
+        }
+        function findTucks() {
+            const out = { left: [], right: [] };
+            const piece = getSelectedPiece();
+            if (!piece || piece.isOmniBomb) return out;      // a rainbow bomb clears its columns from anywhere
+            tuck = null;
+            const drop = computeDropPlacement();
+            if (!drop) return out;
+            const shape = piece.shape, rows = shape.length, cols = shape[0].length;
+            const fits = (x, y) =&gt; isValidPlacement(getPieceGridCellsAt(shape, x, y));
+            const aimX = Math.max(0, Math.min(GRID_SIZE - cols, Math.round(hoverColumn - cols / 2)));
+            const dropY = Math.min(...drop.map(c =&gt; c.y));
+
+            // How far straight down each column the piece can get
+            const floor = [];
+            for (let x = 0; x &lt;= GRID_SIZE - cols; x++) {
+                let y = -rows;
+                while (y &lt; GRID_SIZE &amp;&amp; fits(x, y + 1)) y++;
+                floor[x] = y;
+            }
+            for (const [side, dir] of [[&#x27;left&#x27;, -1], [&#x27;right&#x27;, 1]]) {
+                const found = new Map();
+                for (let x0 = 0; x0 &lt; floor.length; x0++) for (let y0 = 0; y0 &lt;= floor[x0]; y0++) {
+                    for (let k = 1; k &lt;= TUCK_REACH; k++) {
+                        const x = x0 + dir * k;
+                        if (x &lt; 0 || x &gt;= floor.length || !fits(x, y0)) break;
+                        if (y0 &lt;= floor[x]) continue;                 // open from above: just aim there instead
+                        if (Math.abs(x - aimX) &gt; TUCK_REACH) continue;
+                        let y = y0;
+                        while (fits(x, y + 1)) y++;
+                        const cells = getPieceGridCellsAt(shape, x, y);
+                        if (!isSupported(cells)) continue;
+                        const key = x + &#x27;,&#x27; + y, old = found.get(key);
+                        // Keep the shortest slide, and of those the lowest entry point
+                        if (!old || k &lt; old.k || (k === old.k &amp;&amp; y0 &gt; old.y0)) found.set(key, { x, y, x0, y0, k, dir, cols, cells });
+                    }
+                }
+                out[side] = [...found.values()].sort((a, b) =&gt;
+                    Math.abs(a.x - aimX) - Math.abs(b.x - aimX) || Math.abs(a.y - dropY) - Math.abs(b.y - dropY));
+            }
+            return out;
+        }
+
+        function computeDropPlacement() {
+            if (tuck) return tuck.cells;
+            const piece = getSelectedPiece();
+            if (!piece) return null;
+            const rows = piece.shape.length;
+            const cols = piece.shape[0].length;
+            const startX = Math.max(0, Math.min(GRID_SIZE - cols, Math.round(hoverColumn - cols / 2)));
+
+            let bestY = -rows;
+            for (let y = -rows; y &lt;= GRID_SIZE; y++) {
+                if (isValidPlacement(getPieceGridCellsAt(piece.shape, startX, y))) bestY = y;
+                else break;
+            }
+
+            const cellsBelow = getPieceGridCellsAt(piece.shape, startX, bestY + 1);
+            const landed = cellsBelow.some(c =&gt;
+                c.y &gt;= 0 &amp;&amp; c.y &lt; GRID_SIZE &amp;&amp;
+                ((c.x &gt;= CORE_MIN &amp;&amp; c.x &lt;= CORE_MAX &amp;&amp; c.y &gt;= CORE_MIN &amp;&amp; c.y &lt;= CORE_MAX) || grid[c.y][c.x] !== null)
+            );
+            return landed ? getPieceGridCellsAt(piece.shape, startX, bestY) : null;
+        }
+
+        function isInDanger(x, y) {
+            return x &lt; SAFE_MIN || x &gt; SAFE_MAX || y &lt; SAFE_MIN || y &gt; SAFE_MAX;
+        }
+
+        function boardHasDanger() {
+            for (let y = 0; y &lt; GRID_SIZE; y++) {
+                for (let x = 0; x &lt; GRID_SIZE; x++) {
+                    if (grid[y][x] &amp;&amp; isInDanger(x, y)) return true;
+                }
+            }
+            return false;
+        }
+
+        function endGame() {
+            gameOver = true;
+            dangerWarning = false;
+            document.getElementById(&#x27;danger-banner&#x27;).classList.add(&#x27;hidden&#x27;);
+            sfx.playGameOver();
+            document.getElementById(&#x27;final-score&#x27;).textContent = score.toLocaleString(&#x27;en&#x27;);
+            document.getElementById(&#x27;final-rings&#x27;).textContent = ringsCleared;
+            // Best score, remembered on this device
+            const best = getBest();
+            const bestLine = document.getElementById(&#x27;best-line&#x27;);
+            if (score &gt; best &amp;&amp; score &gt; 0) {
+                try { localStorage.setItem(BEST_KEY, String(score)); } catch (e) {}
+                bestLine.textContent = &#x27;New best score!&#x27;;
+                bestLine.className = &#x27;mt-2 text-sm font-black text-amber-300&#x27;;
+            } else {
+                bestLine.textContent = &#x27;Best: &#x27; + best.toLocaleString(&#x27;en&#x27;);
+                bestLine.className = &#x27;mt-2 text-sm font-bold text-slate-400&#x27;;
+            }
+            gameOverModal.classList.remove(&#x27;hidden&#x27;);
+        }
+
+        // Runs after every move has finished clearing and settling.
+        // 1st time blocks sit in the danger zone -&gt; warning. Still there after the next move -&gt; game over.
+        function checkDanger() {
+            const banner = document.getElementById(&#x27;danger-banner&#x27;);
+            if (!boardHasDanger()) {
+                if (dangerWarning) sfx.playSafe();
+                dangerWarning = false;
+                banner.classList.add(&#x27;hidden&#x27;);
+                return;
+            }
+            if (dangerWarning) {
+                endGame();
+                return;
+            }
+            dangerWarning = true;
+            // Say what to do: use the bomb if one is ready, otherwise clear it with this piece
+            if (bombsHeld &gt; 0) {
+                document.getElementById(&#x27;danger-title&#x27;).textContent = &#x27;DANGER! USE A BOMB&#x27;;
+                document.getElementById(&#x27;danger-sub&#x27;).textContent = selectedIsBomb
+                    ? &#x27;Your bomb is in hand: blast the red zone this move&#x27;
+                    : &#x27;Tap Bomb and blast the red zone this move&#x27;;
+            } else {
+                document.getElementById(&#x27;danger-title&#x27;).textContent = &#x27;DANGER! CLEAR THE RED ZONE&#x27;;
+                document.getElementById(&#x27;danger-sub&#x27;).textContent = &#x27;No bomb yet: clear it with this move&#x27;;
+            }
+            // Put the banner on the half of the board with fewer blocks in danger, so it doesn&#x27;t hide them
+            let top = 0, bottom = 0;
+            for (let y = 0; y &lt; GRID_SIZE; y++) for (let x = 0; x &lt; GRID_SIZE; x++)
+                if (grid[y][x] &amp;&amp; isInDanger(x, y)) { if (y &lt; CENTER) top++; else bottom++; }
+            if (top &gt; bottom) { banner.style.top = &#x27;auto&#x27;; banner.style.bottom = &#x27;0.75rem&#x27;; }
+            else { banner.style.top = &#x27;0.75rem&#x27;; banner.style.bottom = &#x27;auto&#x27;; }
+            banner.classList.remove(&#x27;hidden&#x27;);
+            hintShown = false; document.getElementById(&#x27;hint&#x27;).style.opacity = &#x27;0&#x27;;
+            sfx.playWarning();
+            if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+        }
+
+        async function placePiece() {
+            if (isResolving || gameOver) return;
+            sfx.init();
+            const targetCells = computeDropPlacement();
+            if (!targetCells || targetCells.length === 0) return;
+
+            isResolving = true;
+            if (tuck) { tuckLearned = true; try { localStorage.setItem(&#x27;rotorbomb_tucked&#x27;, &#x27;1&#x27;); } catch (e) {} }
+            tuck = null; tuckOptions = null;
+            const piece = getSelectedPiece();
+            // Landing fully above the board loses, unless it&#x27;s a bomb that goes off on the tower it landed on
+            const lockedOffscreen = targetCells.every(c =&gt; c.y &lt; 0) &amp;&amp;
+                !(piece.isOmniBomb || (piece.isBomb &amp;&amp; getBombBlast(targetCells[0], piece.color).length &gt; 0));
+            const usedBomb = selectedIsBomb;
+
+            for (const cell of targetCells) {
+                if (cell.y &gt;= 0 &amp;&amp; cell.y &lt; GRID_SIZE) {
+                    grid[cell.y][cell.x] = { color: piece.color, isBomb: piece.isBomb, isOmniBomb: piece.isOmniBomb, lines: piece.lines };
+                    createParticles(cell.x, cell.y, piece.isOmniBomb ? &#x27;#06b6d4&#x27; : piece.color);
+                }
+            }
+            sfx.playDrop();
+            if (hintShown) { hintShown = false; document.getElementById(&#x27;hint&#x27;).style.opacity = &#x27;0&#x27;; }
+
+            if (firstGame) { firstGame = false; try { localStorage.setItem(FIRST_GAME_KEY, &#x27;1&#x27;); } catch (e) {} }
+
+            if (usedBomb) {
+                bombsHeld--;
+                activeBomb = bombQueue.shift();
+                bombQueue.push(generateRandomBomb());
+                selectedIsBomb = false;
+            } else {
+                pieceQueue.shift();
+                pieceQueue.push(generateRandomPiece());
+                piecesPlaced++;
+                gainPips(targetCells, piece.color, 1);
+            }
+            updateSelectionUI();
+
+            const blast = await resolveBoardState(targetCells, piece);
+            if (blast.cells.length) gainPips(blast.cells, blast.color, Math.floor(blast.cells.length / BOMBS.blocksPerPip));
+            // The cost of a bomb only changes while the pips are empty, never halfway through filling them
+            if (piecesTowardBomb === 0 &amp;&amp; pipsNeeded !== pipsForNow()) { pipsNeeded = pipsForNow(); settlePips(); }
+
+            if (lockedOffscreen) endGame();
+            else checkDanger();
+            isResolving = false;
+            updateSelectionUI();
+            render();
+        }
+
+        function getCluster(startX, startY, color, visited) {
+            const cluster = [];
+            const stack = [{ x: startX, y: startY }];
+            while (stack.length &gt; 0) {
+                const curr = stack.pop();
+                if (visited[curr.y][curr.x]) continue;
+                visited[curr.y][curr.x] = true;
+                cluster.push(curr);
+                const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+                for (const [dx, dy] of dirs) {
+                    const nx = curr.x + dx, ny = curr.y + dy;
+                    if (nx &gt;= 0 &amp;&amp; nx &lt; GRID_SIZE &amp;&amp; ny &gt;= 0 &amp;&amp; ny &lt; GRID_SIZE) {
+                        const cell = grid[ny][nx];
+                        if (cell &amp;&amp; !visited[ny][nx] &amp;&amp; cell.color === color &amp;&amp; !cell.isOmniBomb) {
+                            stack.push({ x: nx, y: ny });
+                        }
+                    }
+                }
+            }
+            return cluster;
+        }
+
+        // ---------- Scoring ----------
+        // Blocks x blocks, so one big blast beats several small ones: 5 blocks = 25, 10 = 100, 20 = 400.
+        // Each step of a chain is multiplied again (x2, x3...).
+        const blastPoints = (blocks, chain) =&gt; blocks * blocks * chain;
+        const BEST_KEY = &#x27;rotorbomb_best_v29&#x27; + (RINGS_ON ? &#x27;r&#x27; : &#x27;&#x27;);      // new scoring, so older best scores don&#x27;t compare
+        function getBest() { try { return parseInt(localStorage.getItem(BEST_KEY) || &#x27;0&#x27;, 10) || 0; } catch (e) { return 0; } }
+        function showBest() { document.getElementById(&#x27;best&#x27;).textContent = Math.max(getBest(), score).toLocaleString(&#x27;en&#x27;); }
+        // The number counts up to the new total and pops
+        let scoreRun = 0;
+        function showScore(from) {
+            const run = ++scoreRun, t0 = performance.now(), to = score;
+            replay(scoreElem, &#x27;score-pop&#x27;);
+            const step = () =&gt; {
+                if (run !== scoreRun) return;
+                const k = Math.min(1, (performance.now() - t0) / 400);
+                scoreElem.textContent = Math.round(from + (to - from) * k).toLocaleString(&#x27;en&#x27;);
+                if (k &lt; 1) requestAnimationFrame(step);
+            };
+            step();
+            showBest();
+        }
+
+        // ---------- Blast message ----------
+        // Bigger blasts get a bigger number and a louder word (last row whose size you have reached wins)
+        const BLAST_WORDS = [
+            { blocks: 0,  word: &#x27;&#x27;,            size: 18, ms: 1800 },
+            { blocks: 6,  word: &#x27;NICE!&#x27;,       size: 20, ms: 2000 },
+            { blocks: 10, word: &#x27;BIG BLAST!&#x27;,  size: 22, ms: 2300 },
+            { blocks: 16, word: &#x27;HUGE BLAST!&#x27;, size: 24, ms: 2600 },
+            { blocks: 24, word: &#x27;MEGA BLAST!&#x27;, size: 26, ms: 3000 },
+        ];
+        function showBlast(count, chain, color, points, ring = false) {
+            const tier = BLAST_WORDS.filter(t =&gt; count &gt;= t.blocks).pop();
+            const msg = document.getElementById(&#x27;blast-msg&#x27;);
+            const word = document.getElementById(&#x27;blast-word&#x27;);
+            const num = document.getElementById(&#x27;blast-num&#x27;);
+            // Rests on the board&#x27;s top edge, wherever that is on this screen
+            const top = document.getElementById(&#x27;canvas-container&#x27;).getBoundingClientRect().top;
+            msg.style.bottom = (window.innerHeight - top + 2) + &#x27;px&#x27;;
+            num.textContent = count;
+            msg.style.fontSize = tier.size + &#x27;px&#x27;;
+            num.style.color = color;
+            const label = (ring &amp;&amp; &#x27;RING BLAST!&#x27;) || tier.word || (count === 1 ? &#x27;BLOCK&#x27; : &#x27;BLOCKS&#x27;);
+            word.textContent = chain &gt; 1 ? `${label} CHAIN ×${chain}` : label;
+            document.getElementById(&#x27;blast-pts&#x27;).textContent = &#x27;+&#x27; + points.toLocaleString(&#x27;en&#x27;);
+            // Shrink a long message to fit narrow phones
+            const room = window.innerWidth - 12;
+            if (msg.offsetWidth &gt; room) msg.style.fontSize = Math.floor(tier.size * room / msg.offsetWidth) + &#x27;px&#x27;;
+            msg.style.animation = &#x27;none&#x27;;
+            void msg.offsetWidth;   // restart the animation
+            msg.style.animation = `blast-pop ${tier.ms}ms ease-out forwards`;
+        }
+
+        async function resolveBoardState(placedCells = [], placedPiece = null) {
+            let cascadeMultiplier = 1;
+            let isFirstPass = true;
+            let blastTotal = 0;   // blocks cleared this move, chains included
+            let pointsTotal = 0;  // points earned this move, chains included
+            let blasted = [];     // squares emptied since the last collapse
+            const all = { cells: [], color: &#x27;#ffffff&#x27; };   // everything cleared this move, for the bomb pips
+
+            while (true) {
+                const toDestroy = new Set();
+
+                if (isFirstPass &amp;&amp; placedPiece) {
+                    isFirstPass = false;
+                    if (placedPiece.isOmniBomb) {
+                        const targetCol = placedCells[0] ? placedCells[0].x : hoverColumn;
+                        const half = ((placedPiece.lines || 3) - 1) / 2;   // 0 for skinny, 1 for wide
+                        for (let col = targetCol - half; col &lt;= targetCol + half; col++) {
+                            if (col &gt;= 0 &amp;&amp; col &lt; GRID_SIZE) {
+                                for (let r = 0; r &lt; GRID_SIZE; r++) {
+                                    if (grid[r][col] &amp;&amp; !(col &gt;= CORE_MIN &amp;&amp; col &lt;= CORE_MAX &amp;&amp; r &gt;= CORE_MIN &amp;&amp; r &lt;= CORE_MAX)) {
+                                        toDestroy.add(`${col},${r}`);
+                                    }
+                                }
+                            }
+                        }
+                    } else if (placedPiece.isBomb) {
+                        for (const cell of placedCells) {
+                            if (cell.y &lt; 0) getBombBlast(cell, placedPiece.color).slice(1).forEach(c =&gt; toDestroy.add(`${c.x},${c.y}`));
+                            else if (cell.y &lt; GRID_SIZE) {
+                                const visited = Array.from({ length: GRID_SIZE }, () =&gt; Array(GRID_SIZE).fill(false));
+                                const cluster = getCluster(cell.x, cell.y, placedPiece.color, visited);
+                                if (cluster.length &gt; 1) cluster.forEach(c =&gt; toDestroy.add(`${c.x},${c.y}`));
+                            }
+                        }
+                    }
+                }
+
+                for (let y = 0; y &lt; GRID_SIZE; y++) {
+                    for (let x = 0; x &lt; GRID_SIZE; x++) {
+                        const cell = grid[y][x];
+                        if (cell &amp;&amp; cell.isBomb &amp;&amp; !toDestroy.has(`${x},${y}`)) {
+                            const visited = Array.from({ length: GRID_SIZE }, () =&gt; Array(GRID_SIZE).fill(false));
+                            const cluster = getCluster(x, y, cell.color, visited);
+                            if (cluster.length &gt; 1) cluster.forEach(c =&gt; toDestroy.add(`${c.x},${c.y}`));
+                        }
+                    }
+                }
+
+                const rings = fullRings();
+                rings.forEach(r =&gt; ringCells(r).forEach(c =&gt; toDestroy.add(`${c.x},${c.y}`)));
+
+                if (toDestroy.size === 0) {
+                    // Everything has settled. Any blast makes the shape squeeze in; then go round again,
+                    // because a shifted block may have touched a planted bomb.
+                    const hit = blasted;
+                    blasted = [];
+                    if (!hit.length || !(await collapseInto(hit))) break;
+                    continue;
+                }
+
+                sfx.playClear();
+                ringsCleared += 1;
+
+                // Count the blocks, not the bomb that was just dropped (same number as the preview bubble)
+                const cells = [...toDestroy].map(key =&gt; { const [x, y] = key.split(&#x27;,&#x27;).map(Number); return { x, y }; });
+                const bombHere = cascadeMultiplier === 1 &amp;&amp; placedPiece &amp;&amp; (placedPiece.isBomb || placedPiece.isOmniBomb) ? placedCells : [];
+                const blocks = cells.filter(c =&gt; !bombHere.some(b =&gt; b.x === c.x &amp;&amp; b.y === c.y));
+                blastTotal += blocks.length;
+                blasted.push(...blocks);
+                all.cells.push(...blocks);
+                const gained = blastPoints(blocks.length, cascadeMultiplier), scoreBefore = score;
+                score += gained;
+                pointsTotal += gained;
+                if (gained) showScore(scoreBefore);
+                if (blocks.length) {
+                    const lit = blocks.map(c =&gt; grid[c.y][c.x]).find(Boolean);
+                    all.color = lit.color;
+                    showBlast(blastTotal, cascadeMultiplier, rings.length || (placedPiece &amp;&amp; placedPiece.isOmniBomb) ? &#x27;#ffffff&#x27; : lit.color, pointsTotal, rings.length &gt; 0);
+                }
+
+                toDestroy.forEach(key =&gt; {
+                    const [x, y] = key.split(&#x27;,&#x27;).map(Number);
+                    if (grid[y][x]) {
+                        createParticles(x, y, grid[y][x].color || &#x27;#06b6d4&#x27;);
+                        grid[y][x] = null;
+                    }
+                });
+
+                cascadeMultiplier++;
+                render();
+
+                await new Promise(r =&gt; setTimeout(r, 200));
+
+                while (applyGravityStep()) {
+                    render();
+                    await new Promise(r =&gt; setTimeout(r, 55));
+                }
+            }
+            return all;
+        }
+
+        // The squares of ring n round the centre (1 = touching it), and which rings are full
+        function ringCells(n) {
+            const lo = CORE_MIN - n, hi = CORE_MAX + n, out = [];
+            for (let i = lo; i &lt; hi; i++) out.push({ x: i, y: lo }, { x: hi, y: i }, { x: hi - (i - lo), y: hi }, { x: lo, y: hi - (i - lo) });
+            return out;
+        }
+        function fullRings() {
+            if (!RINGS_ON) return [];
+            return ringCells(RING_AT).every(c =&gt; grid[c.y][c.x]) ? [RING_AT] : [];
+        }
+
+        // ---------- Collapse (change the numbers here) ----------
+        // After a blast the shape settles like sand: blocks beside the crater slip one square downhill into it, and the
+        // blocks behind them follow. Peaks elsewhere stay put, and a slip that would make a new spike is not allowed.
+        const COLLAPSE = {
+            blocksPerSlip: 5,   // one slip for every 5 blocks blasted (always at least 1)
+            maxSlips: 5,
+            maxLine: 4,         // most blocks that can follow each other in one slip
+            reach: 3,           // how far from the crater the ground can give way
+            // Squash: on every blast, the tallest sides also press down and push their base out into empty squares around
+            // the centre, wherever the blast was. One row of blocks shuffles along by one square per squash.
+            squashes: [{ blocks: 0, count: 1 }, { blocks: 10, count: 2 }, { blocks: 20, count: 3 }],
+            squashLine: 16,     // most blocks that can shuffle along in one squash
+        };
+        const CORE_SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+        const inCore = (x, y) =&gt; x &gt;= CORE_MIN &amp;&amp; x &lt;= CORE_MAX &amp;&amp; y &gt;= CORE_MIN &amp;&amp; y &lt;= CORE_MAX;
+        const layerOf = c =&gt; Math.max(Math.abs(c.x - CENTER), Math.abs(c.y - CENTER)) - 1;   // 1 = touching the centre
+        const sideOf = c =&gt; Math.abs(c.y - CENTER) &gt;= Math.abs(c.x - CENTER) ? (c.y &lt; CENTER ? 0 : 2) : (c.x &gt; CENTER ? 1 : 3);
+        let slide = null;        // { t0, ms, trails: Map(cell -&gt; squares it passes through) } while the shape squeezes in
+
+        // Which square a block falls towards (same directions as applyGravityStep)
+        function fallsTo(c) {
+            return { x: c.x + [0, -1, 0, 1][sideOf(c)], y: c.y + [1, 0, -1, 0][sideOf(c)] };
+        }
+        // A tip has no block resting on it, so taking it away leaves nothing hanging
+        function isTip(c) {
+            return CORE_SIDES.every(([dx, dy]) =&gt; {
+                const n = { x: c.x + dx, y: c.y + dy };
+                if (!grid[n.y] || !grid[n.y][n.x]) return true;
+                const f = fallsTo(n);
+                return f.x !== c.x || f.y !== c.y;
+            });
+        }
+
+        // Spike = a block with nothing on either side of it (blocks sitting right on the centre don&#x27;t count)
+        function countSpikes() {
+            const filled = (x, y) =&gt; !!(grid[y] &amp;&amp; grid[y][x]) || inCore(x, y);
+            let n = 0;
+            for (let y = 0; y &lt; GRID_SIZE; y++) for (let x = 0; x &lt; GRID_SIZE; x++) {
+                if (inCore(x, y) || !grid[y][x] || layerOf({ x, y }) &lt;= 1) continue;
+                const upright = sideOf({ x, y }) % 2 === 0;
+                if (upright ? !filled(x - 1, y) &amp;&amp; !filled(x + 1, y) : !filled(x, y - 1) &amp;&amp; !filled(x, y + 1)) n++;
+            }
+            return n;
+        }
+
+        // Slot = a one-wide gap with a block on both sides
+        function countSlots() {
+            let n = 0;
+            for (let y = 0; y &lt; GRID_SIZE; y++) for (let x = 0; x &lt; GRID_SIZE; x++) {
+                if (inCore(x, y) || grid[y][x] || layerOf({ x, y }) &lt;= 1) continue;   // gaps at the centre get squashed shut
+                const [ax, ay] = sideOf({ x, y }) % 2 === 0 ? [1, 0] : [0, 1];
+                if (grid[y - ay] &amp;&amp; grid[y - ay][x - ax] &amp;&amp; grid[y + ay] &amp;&amp; grid[y + ay][x + ax]) n++;
+            }
+            return n;
+        }
+
+        // The gentlest slip available: an empty square by the crater, and the line of blocks (each one square uphill of the
+        // last) that moves down into it. Blocks that have already moved this time stay where they are.
+        function findSlip(crater, moved, reach, slotsAllowed, squash = false) {
+            const spikesNow = countSpikes(), slotsNow = countSlots();
+            let best = null, bestCost = Infinity;
+            for (let y = 0; y &lt; GRID_SIZE; y++) for (let x = 0; x &lt; GRID_SIZE; x++) {
+                if (grid[y][x] || inCore(x, y)) continue;
+                const hole = { x, y }, under = fallsTo(hole);
+                if (!inCore(under.x, under.y) &amp;&amp; !grid[under.y][under.x]) continue;
+                const away = Math.min(...crater.map(c =&gt; Math.hypot(c.x - x, c.y - y)));
+                if (away &gt; reach) continue;
+                // A squash only fills the base: squares touching the centre, or the next ring out if the side above is tall
+                if (squash &amp;&amp; layerOf(hole) &gt; 2) continue;
+                const minDrop = squash ? layerOf(hole) + 1 : 1;
+                const seen = new Set();
+                let lines = [[hole]];
+                for (let len = 1; len &lt;= (squash ? COLLAPSE.squashLine : COLLAPSE.maxLine); len++) {
+                    const next = [];
+                    for (const line of lines) {
+                        const c = line[line.length - 1];
+                        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+                            const n = { x: c.x + dx, y: c.y + dy }, k = n.y * GRID_SIZE + n.x;
+                            const cell = grid[n.y] &amp;&amp; grid[n.y][n.x];
+                            if (!cell || seen.has(k) || moved.has(cell) || layerOf(n) &lt; layerOf(c)) continue;
+                            seen.add(k);
+                            next.push([...line, n]);
+                            const drop = layerOf(n) - layerOf(hole);
+                            if (drop &lt; minDrop || !isTip(n)) continue;
+                            // Try it: the shape only loses the last block&#x27;s square and gains the hole
+                            const end = grid[n.y][n.x];
+                            grid[y][x] = end; grid[n.y][n.x] = null;
+                            const spikes = countSpikes() - spikesNow, slots = countSlots() - slotsNow;
+                            grid[n.y][n.x] = end; grid[y][x] = null;
+                            if (spikes &gt; 0 || (slots &gt; 0 &amp;&amp; !slotsAllowed)) continue;
+                            const cost = squash ? layerOf(hole) * 4 - drop + len * 0.3 + spikes * 0.5 + slots
+                                                : away * 2 + len * 0.6 - drop * 0.5 + spikes * 2 + slots;
+                            if (cost &lt; bestCost) { bestCost = cost; best = [...line, n]; }
+                        }
+                    }
+                    lines = next;
+                }
+            }
+            return best;
+        }
+
+        // Lets the ground around the crater slip, then plays it as one movement. Returns false if nothing could move.
+        async function collapseInto(blast) {
+            const want = Math.min(COLLAPSE.maxSlips, Math.ceil(blast.length / COLLAPSE.blocksPerSlip));
+            const trails = new Map();
+            const shift = line =&gt; {
+                for (let i = 1; i &lt; line.length; i++) {
+                    const from = line[i], to = line[i - 1], cell = grid[from.y][from.x];
+                    trails.set(cell, [from, to]);
+                    grid[to.y][to.x] = cell;
+                    grid[from.y][from.x] = null;
+                }
+            };
+            let slips = 0;
+            const presses = COLLAPSE.squashes.filter(t =&gt; blast.length &gt;= t.blocks).pop().count;
+            for (let i = 0; i &lt; presses; i++) {
+                const line = findSlip(blast, trails, Infinity, false, true);
+                if (!line) break;
+                shift(line);
+                slips++;
+            }
+            for (let i = 0; i &lt; want; i++) {
+                let line = findSlip(blast, trails, COLLAPSE.reach, false);
+                // Every blast should move something: if the crater is stable, look further out, then allow a slot. Never a spike.
+                if (!line &amp;&amp; slips === 0) line = findSlip(blast, trails, GRID_SIZE, false) || findSlip(blast, trails, GRID_SIZE, true);
+                if (!line) break;   // already settled
+                shift(line);
+                slips++;
+            }
+            if (!trails.size) return false;
+
+            // Small blasts settle quickly; big ones hold their breath longer
+            const size = Math.min(1, slips / COLLAPSE.maxSlips), pauseMs = 120 + 130 * size, ms = 260 + 200 * size;
+            slide = { t0: performance.now() + pauseMs, ms, trails };
+            render();
+            await new Promise(r =&gt; setTimeout(r, pauseMs));
+            sfx.playCollapse(ms / 1000);
+            if (navigator.vibrate) navigator.vibrate(10 + 35 * size);
+            await new Promise(r =&gt; setTimeout(r, ms));
+            slide = null;
+            render();
+            while (applyGravityStep()) {
+                render();
+                await new Promise(r =&gt; setTimeout(r, 55));
+            }
+            await new Promise(r =&gt; setTimeout(r, 80));
+            return true;
+        }
+
+        // Where to draw a block right now: its own square, or part-way along its trail during a squeeze
+        function drawnAt(cell, x, y) {
+            const trail = slide &amp;&amp; slide.trails.get(cell);
+            if (!trail) return { x, y };
+            const k = Math.max(0, Math.min(1, (performance.now() - slide.t0) / slide.ms));
+            const ease = k &lt; 0.5 ? 2 * k * k : 1 - Math.pow(2 - 2 * k, 2) / 2;
+            const at = ease * (trail.length - 1), i = Math.min(trail.length - 2, Math.floor(at)), f = at - i;
+            return { x: trail[i].x + (trail[i + 1].x - trail[i].x) * f, y: trail[i].y + (trail[i + 1].y - trail[i].y) * f };
+        }
+
+        function applyGravityStep() {
+            let moved = false;
+            const isCore = (x, y) =&gt; x &gt;= CORE_MIN &amp;&amp; x &lt;= CORE_MAX &amp;&amp; y &gt;= CORE_MIN &amp;&amp; y &lt;= CORE_MAX;
+
+            for (let y = CORE_MIN - 1; y &gt;= 0; y--) {
+                for (let x = 0; x &lt; GRID_SIZE; x++) {
+                    if (grid[y][x] &amp;&amp; Math.abs(y - CENTER) &gt;= Math.abs(x - CENTER) &amp;&amp; !grid[y + 1][x] &amp;&amp; !isCore(x, y + 1)) {
+                        grid[y + 1][x] = grid[y][x]; grid[y][x] = null; moved = true;
+                    }
+                }
+            }
+            for (let y = CORE_MAX + 1; y &lt; GRID_SIZE; y++) {
+                for (let x = 0; x &lt; GRID_SIZE; x++) {
+                    if (grid[y][x] &amp;&amp; Math.abs(y - CENTER) &gt;= Math.abs(x - CENTER) &amp;&amp; !grid[y - 1][x] &amp;&amp; !isCore(x, y - 1)) {
+                        grid[y - 1][x] = grid[y][x]; grid[y][x] = null; moved = true;
+                    }
+                }
+            }
+            for (let x = CORE_MIN - 1; x &gt;= 0; x--) {
+                for (let y = 0; y &lt; GRID_SIZE; y++) {
+                    if (grid[y][x] &amp;&amp; Math.abs(x - CENTER) &gt; Math.abs(y - CENTER) &amp;&amp; !grid[y][x + 1] &amp;&amp; !isCore(x + 1, y)) {
+                        grid[y][x + 1] = grid[y][x]; grid[y][x] = null; moved = true;
+                    }
+                }
+            }
+            for (let x = CORE_MAX + 1; x &lt; GRID_SIZE; x++) {
+                for (let y = 0; y &lt; GRID_SIZE; y++) {
+                    if (grid[y][x] &amp;&amp; Math.abs(x - CENTER) &gt; Math.abs(y - CENTER) &amp;&amp; !grid[y][x - 1] &amp;&amp; !isCore(x - 1, y)) {
+                        grid[y][x - 1] = grid[y][x]; grid[y][x] = null; moved = true;
+                    }
+                }
+            }
+            return moved;
+        }
+
+        function createParticles(gx, gy, color) {
+            const cellSize = canvas.offsetWidth / GRID_SIZE;
+            const px = (gx + 0.5) * cellSize;
+            const py = (gy + 0.5) * cellSize;
+            for (let i = 0; i &lt; 6; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 1 + Math.random() * 2.5;
+                particles.push({ x: px, y: py, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1.0, color });
+            }
+        }
+
+        function render() {
+            const width = canvas.offsetWidth;    // layout size, so zooming doesn&#x27;t change the drawing
+            const height = canvas.offsetHeight;
+            const cellSize = width / GRID_SIZE;
+
+            ctx.clearRect(0, 0, width, height);
+            ctx.save();
+            if (rotAnim) {
+                const k = Math.min(1, (performance.now() - rotAnim.t0) / ROTATE_MS);
+                const ease = 1 - Math.pow(1 - k, 3);
+                ctx.translate(width / 2, height / 2); ctx.rotate(rotAnim.from * (1 - ease)); ctx.translate(-width / 2, -height / 2);
+                if (k &gt;= 1) rotAnim = null;
+            }
+
+            // Grid lines
+            ctx.strokeStyle = &#x27;rgba(51, 65, 85, 0.28)&#x27;;
+            ctx.lineWidth = 1;
+            for (let i = 0; i &lt;= GRID_SIZE; i++) {
+                ctx.beginPath(); ctx.moveTo(i * cellSize, 0); ctx.lineTo(i * cellSize, height); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i * cellSize); ctx.lineTo(width, i * cellSize); ctx.stroke();
+            }
+
+            // Danger zone: the outer band. Faint normally, pulsing red during a warning.
+            const pulse = dangerWarning ? 0.5 + 0.5 * Math.sin(performance.now() / 120) : 0;
+            const safeStart = SAFE_MIN * cellSize;
+            const safeSize = (SAFE_MAX - SAFE_MIN + 1) * cellSize;
+            ctx.fillStyle = dangerWarning ? `rgba(225, 29, 72, ${0.14 + 0.16 * pulse})` : &#x27;rgba(225, 29, 72, 0.07)&#x27;;
+            ctx.beginPath();
+            ctx.rect(0, 0, width, height);
+            ctx.rect(safeStart, safeStart, safeSize, safeSize);
+            ctx.fill(&#x27;evenodd&#x27;);
+            ctx.strokeStyle = dangerWarning ? `rgba(251, 113, 133, ${0.6 + 0.4 * pulse})` : &#x27;rgba(244, 63, 94, 0.45)&#x27;;
+            ctx.lineWidth = dangerWarning ? 2.5 : 1.5;
+            ctx.setLineDash(dangerWarning ? [] : [6, 4]);
+            ctx.strokeRect(safeStart, safeStart, safeSize, safeSize);
+            ctx.setLineDash([]);
+
+            // Locked blocks
+            for (let y = 0; y &lt; GRID_SIZE; y++) {
+                for (let x = 0; x &lt; GRID_SIZE; x++) {
+                    const cell = grid[y][x];
+                    if (!cell) continue;
+                    const at = drawnAt(cell, x, y);
+                    if (cell.isOmniBomb || cell.isBomb) {
+                        drawBombCell(at.x, at.y, cellSize, cell);
+                    } else {
+                        ctx.fillStyle = cell.color;
+                        ctx.beginPath();
+                        ctx.roundRect(at.x * cellSize + 1, at.y * cellSize + 1, cellSize - 2, cellSize - 2, 3);
+                        ctx.fill();
+                    }
+                    // Outline blocks that are sitting in the danger zone
+                    if (isInDanger(x, y) &amp;&amp; !slide) {
+                        ctx.strokeStyle = dangerWarning ? `rgba(255, 255, 255, ${0.5 + 0.5 * pulse})` : &#x27;rgba(251, 113, 133, 0.9)&#x27;;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.roundRect(x * cellSize + 1.5, y * cellSize + 1.5, cellSize - 3, cellSize - 3, 3);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // The ring: an outline on every square it still needs, bright once it&#x27;s nearly full
+            if (RINGS_ON &amp;&amp; !isResolving) {
+                const ring = ringCells(RING_AT), gaps = ring.filter(c =&gt; !grid[c.y][c.x]);
+                const near = gaps.length &lt;= ring.length * (1 - RING_GLOW);
+                ctx.strokeStyle = near ? &#x27;#ffffff&#x27; : &#x27;rgba(255, 255, 255, 0.3)&#x27;; ctx.lineWidth = near ? 2 : 1.2;
+                for (const c of gaps) {
+                    ctx.beginPath(); ctx.roundRect(c.x * cellSize + 2.5, c.y * cellSize + 2.5, cellSize - 5, cellSize - 5, 3);
+                    if (near) { ctx.fillStyle = &#x27;rgba(255, 255, 255, 0.12)&#x27;; ctx.fill(); }
+                    ctx.stroke();
+                }
+            }
+
+            // 3x3 Interactive Center Core
+            const coreSize = (CORE_MAX - CORE_MIN + 1) * cellSize;
+            const startX = CORE_MIN * cellSize;
+            const startY = CORE_MIN * cellSize;
+            ctx.fillStyle = &#x27;#0f172a&#x27;;
+            ctx.strokeStyle = &#x27;#06b6d4&#x27;;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(startX, startY, coreSize, coreSize, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            // Rotate arrow inside the core: a thick clockwise arrow (the board turns clockwise when tapped)
+            {
+                const cx = width / 2, cy = height / 2, r = cellSize * 0.85;
+                const a0 = -0.35 * Math.PI, a1 = 1.15 * Math.PI;     // arc runs clockwise from top-right round to top-left
+                ctx.strokeStyle = &#x27;#22d3ee&#x27;;
+                ctx.fillStyle = &#x27;#22d3ee&#x27;;
+                ctx.lineWidth = Math.max(3, cellSize * 0.24);
+                ctx.lineCap = &#x27;round&#x27;;
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, a0, a1);
+                ctx.stroke();
+                ctx.lineCap = &#x27;butt&#x27;;
+                // Arrowhead at the end of the arc, pointing along the clockwise direction
+                const ex = cx + Math.cos(a1) * r, ey = cy + Math.sin(a1) * r;
+                const dir = a1 + Math.PI / 2;                       // tangent, clockwise
+                const h = cellSize * 0.62, w = cellSize * 0.45;
+                ctx.beginPath();
+                ctx.moveTo(ex + Math.cos(dir) * h * 0.75, ey + Math.sin(dir) * h * 0.75);
+                ctx.lineTo(ex - Math.cos(dir) * h * 0.25 + Math.cos(dir + Math.PI / 2) * w, ey - Math.sin(dir) * h * 0.25 + Math.sin(dir + Math.PI / 2) * w);
+                ctx.lineTo(ex - Math.cos(dir) * h * 0.25 - Math.cos(dir + Math.PI / 2) * w, ey - Math.sin(dir) * h * 0.25 - Math.sin(dir + Math.PI / 2) * w);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // The ghost stays still while the board turns underneath it
+            ctx.restore();
+            ctx.save();
+
+            // Ghost Drop Preview (re-aim if the board changed under the ghost)
+            if (!isResolving &amp;&amp; !computeDropPlacement()) aimAt(aimTarget);
+            const previewCells = computeDropPlacement();
+            if (previewCells &amp;&amp; !isResolving) {
+                const currentPiece = getSelectedPiece();
+                if (currentPiece &amp;&amp; currentPiece.isOmniBomb) {
+                    const targetCol = previewCells[0] ? previewCells[0].x : hoverColumn;
+                    ctx.fillStyle = &#x27;rgba(6, 182, 212, 0.14)&#x27;;
+                    const half = ((currentPiece.lines || 3) - 1) / 2;
+                    for (let col = Math.max(0, targetCol - half); col &lt;= Math.min(GRID_SIZE - 1, targetCol + half); col++) {
+                        ctx.fillRect(col * cellSize, 0, cellSize, height);
+                    }
+                }
+                if (currentPiece &amp;&amp; currentPiece.isBomb &amp;&amp; previewCells[0]) drawBombPreview(previewCells[0], currentPiece.color, cellSize, height);
+
+                // Pull-to-drop feedback: the aimed column fills from the top as you pull down
+                if (pull.active &amp;&amp; pull.progress &gt; 0) {
+                    const minX = Math.min(...previewCells.map(c =&gt; c.x));
+                    const maxX = Math.max(...previewCells.map(c =&gt; c.x));
+                    const topY = Math.max(0, Math.min(...previewCells.map(c =&gt; c.y)));
+                    const colX = (tuck ? tuck.x0 : minX) * cellSize, colW = (tuck ? tuck.cols : maxX - minX + 1) * cellSize;
+                    ctx.fillStyle = pull.armed ? &#x27;rgba(255, 255, 255, 0.16)&#x27; : &#x27;rgba(6, 182, 212, 0.12)&#x27;;
+                    ctx.fillRect(colX, 0, colW, (tuck ? tuck.y0 : topY) * cellSize * pull.progress);
+                    if (tuckOptions) drawTuckOptions(cellSize);
+                    // Down chevron above the ghost
+                    const ax = colX + colW / 2, ay = Math.max(cellSize * 1.8, ((tuck ? tuck.y0 : topY) - 1.2) * cellSize);
+                    ctx.strokeStyle = pull.armed ? &#x27;#ffffff&#x27; : &#x27;rgba(103, 232, 249, 0.8)&#x27;;
+                    ctx.lineWidth = 2.5; ctx.lineCap = &#x27;round&#x27;;
+                    ctx.beginPath();
+                    ctx.moveTo(ax - cellSize * 0.6, ay - cellSize * 0.3);
+                    ctx.lineTo(ax, ay + cellSize * 0.3);
+                    ctx.lineTo(ax + cellSize * 0.6, ay - cellSize * 0.3);
+                    ctx.stroke();
+                    ctx.lineCap = &#x27;butt&#x27;;
+                }
+
+                const isBombPiece = currentPiece &amp;&amp; (currentPiece.isBomb || currentPiece.isOmniBomb);
+                const ghostAlpha = pull.armed ? 0.95 : 0.45 + 0.35 * (pull.active ? pull.progress : 0);
+                for (const cell of previewCells) {
+                    if (cell.y &lt; 0) continue;
+                    if (isBombPiece) {
+                        drawBombCell(cell.x, cell.y, cellSize, currentPiece, Math.max(0.75, ghostAlpha));
+                    } else {
+                        ctx.globalAlpha = ghostAlpha;
+                        ctx.fillStyle = currentPiece ? currentPiece.color : &#x27;#06b6d4&#x27;;
+                        ctx.beginPath();
+                        ctx.roundRect(cell.x * cellSize + 1, cell.y * cellSize + 1, cellSize - 2, cellSize - 2, 3);
+                        ctx.fill();
+                        ctx.globalAlpha = 1;
+                    }
+                    if (pull.armed) {
+                        ctx.strokeStyle = &#x27;#ffffff&#x27;;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.roundRect(cell.x * cellSize + 1.5, cell.y * cellSize + 1.5, cellSize - 3, cellSize - 3, 3);
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // Burst Particles
+            for (let i = particles.length - 1; i &gt;= 0; i--) {
+                const p = particles[i];
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+                p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+                if (p.life &lt;= 0) particles.splice(i, 1);
+            }
+            ctx.restore();
+        }
+
+        // While you hold a pull: dashed outline + arrow on the next gap you can slide into on each side
+        function drawTuckOptions(cellSize) {
+            const nudge = Math.sin(performance.now() / 130) * cellSize * 0.18;
+            ctx.save();
+            ctx.lineCap = &#x27;round&#x27;; ctx.lineJoin = &#x27;round&#x27;;
+            for (const o of [tuckOptions.left[0], tuckOptions.right[0]]) {
+                if (!o || (tuck &amp;&amp; tuck.dir === o.dir)) continue;
+                ctx.strokeStyle = &#x27;#fbbf24&#x27;; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+                for (const c of o.cells) {
+                    ctx.beginPath(); ctx.roundRect(c.x * cellSize + 2, c.y * cellSize + 2, cellSize - 4, cellSize - 4, 3); ctx.stroke();
+                }
+                ctx.setLineDash([]);
+                // Arrow outside the gap, on the side the piece comes in from
+                const ys = o.cells.map(c =&gt; c.y), xs = o.cells.map(c =&gt; c.x);
+                const ay = (Math.min(...ys) + Math.max(...ys) + 1) / 2 * cellSize;
+                const edge = o.dir &gt; 0 ? Math.min(...xs) * cellSize : (Math.max(...xs) + 1) * cellSize;
+                const ax = edge - o.dir * cellSize * 0.75 + o.dir * nudge, h = cellSize * 0.4;
+                for (const [color, w] of [[&#x27;#020617&#x27;, 6], [&#x27;#fbbf24&#x27;, 3]]) {
+                    ctx.strokeStyle = color; ctx.lineWidth = w;
+                    ctx.beginPath(); ctx.moveTo(ax - o.dir * h, ay - h); ctx.lineTo(ax, ay); ctx.lineTo(ax - o.dir * h, ay + h); ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        // Which cells a coloured bomb would clear if dropped at landing cell L
+        function getBombBlast(L, color) {
+            if (L.y &lt; 0) {
+                // Sitting on top of a tower that reaches the board&#x27;s edge: it hits the block right below it
+                const below = grid[0][L.x];
+                if (!below || below.isOmniBomb || below.color !== color) return [];
+                return [L, ...getCluster(L.x, 0, color, Array.from({ length: GRID_SIZE }, () =&gt; Array(GRID_SIZE).fill(false)))];
+            }
+            const prev = grid[L.y][L.x];
+            grid[L.y][L.x] = { color, isBomb: true, isOmniBomb: false };
+            const visited = Array.from({ length: GRID_SIZE }, () =&gt; Array(GRID_SIZE).fill(false));
+            const cluster = getCluster(L.x, L.y, color, visited);
+            grid[L.y][L.x] = prev;
+            return cluster.length &gt; 1 ? cluster : [];
+        }
+
+        function drawBombPreview(L, color, cellSize, height) {
+            // 1. Tint the whole aiming line in the bomb&#x27;s colour
+            ctx.fillStyle = color + &#x27;26&#x27;;
+            ctx.fillRect(L.x * cellSize, 0, cellSize, height);
+
+            // 2. Faintly outline every same-colour cluster the line passes through
+            const blast = getBombBlast(L, color);
+            const inBlast = new Set(blast.map(c =&gt; `${c.x},${c.y}`));
+            const seen = Array.from({ length: GRID_SIZE }, () =&gt; Array(GRID_SIZE).fill(false));
+            ctx.setLineDash([3, 3]);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.5;
+            for (let y = 0; y &lt; GRID_SIZE; y++) {
+                const cell = grid[y][L.x];
+                if (!cell || cell.color !== color || cell.isOmniBomb || seen[y][L.x] || inBlast.has(`${L.x},${y}`)) continue;
+                for (const c of getCluster(L.x, y, color, seen)) {
+                    ctx.beginPath();
+                    ctx.roundRect(c.x * cellSize + 2, c.y * cellSize + 2, cellSize - 4, cellSize - 4, 3);
+                    ctx.stroke();
+                }
+            }
+            ctx.setLineDash([]);
+
+            // 3. Strongly highlight the cluster that will actually blow up
+            if (blast.length) {
+                const glow = 0.55 + 0.45 * Math.sin(performance.now() / 110);
+                ctx.strokeStyle = `rgba(255, 255, 255, ${glow})`;
+                ctx.lineWidth = 2.5;
+                for (const c of blast) {
+                    if (c.x === L.x &amp;&amp; c.y === L.y) continue;
+                    ctx.beginPath();
+                    ctx.roundRect(c.x * cellSize + 1.5, c.y * cellSize + 1.5, cellSize - 3, cellSize - 3, 3);
+                    ctx.stroke();
+                }
+                // Count bubble next to the ghost bomb
+                const n = blast.length - 1;
+                const bx = (L.x + 0.5) * cellSize, by = (L.y &lt; CENTER ? Math.max(1.7, L.y - 0.6) : L.y + 1.6) * cellSize;
+                ctx.fillStyle = &#x27;rgba(15, 23, 42, 0.9)&#x27;;
+                ctx.beginPath(); ctx.roundRect(bx - cellSize * 0.9, by - cellSize * 0.55, cellSize * 1.8, cellSize * 1.1, 4); ctx.fill();
+                ctx.fillStyle = &#x27;#ffffff&#x27;;
+                ctx.font = `bold ${Math.max(10, cellSize * 0.65)}px Inter, sans-serif`;
+                ctx.textAlign = &#x27;center&#x27;; ctx.textBaseline = &#x27;middle&#x27;;
+                ctx.fillText(&#x27;×&#x27; + n, bx, by);
+            }
+        }
+
+        function setupEvents() {
+            const relayout = () =&gt; { resizeCanvas(); render(); };
+            window.addEventListener(&#x27;resize&#x27;, relayout);
+            window.addEventListener(&#x27;orientationchange&#x27;, () =&gt; setTimeout(relayout, 250));
+            if (window.visualViewport) window.visualViewport.addEventListener(&#x27;resize&#x27;, relayout);
+            if (document.fonts &amp;&amp; document.fonts.ready) document.fonts.ready.then(relayout);
+
+            document.getElementById(&#x27;active-piece-card&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { if (selectedIsBomb) toggleBomb(); });
+            document.getElementById(&#x27;active-bomb-slot&#x27;).addEventListener(&#x27;click&#x27;, toggleBomb);
+            document.getElementById(&#x27;swap-btn&#x27;).addEventListener(&#x27;click&#x27;, toggleBomb);
+
+            // Buttons give focus back to the game, so Enter/Space on a keyboard drops a piece instead of re-pressing a button
+            document.querySelectorAll(&#x27;button&#x27;).forEach(b =&gt; b.addEventListener(&#x27;click&#x27;, () =&gt; b.blur()));
+
+            // Restart needs two taps so a stray thumb can&#x27;t wipe a good game
+            let resetArmed = null;
+            const RESTART_ICON = document.getElementById(&#x27;reset-label&#x27;).innerHTML;
+            document.getElementById(&#x27;reset-board-btn&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; {
+                const label = document.getElementById(&#x27;reset-label&#x27;);
+                if (resetArmed) {
+                    clearTimeout(resetArmed); resetArmed = null; label.innerHTML = RESTART_ICON;
+                    initGame();
+                    return;
+                }
+                label.textContent = &#x27;Sure?&#x27;;
+                resetArmed = setTimeout(() =&gt; { resetArmed = null; label.innerHTML = RESTART_ICON; }, 2000);
+            });
+            document.getElementById(&#x27;restart-btn&#x27;).addEventListener(&#x27;click&#x27;, initGame);
+
+            // Slide anywhere to move the aim; pull down anywhere and let go to drop;
+            // tap anywhere to turn the board. Pieces never spin.
+            //
+            // How aiming works (v07): RELATIVE, like a trackpad.
+            //  * Touching the screen never moves the ghost. It stays where you left it, even after a drop.
+            //  * Sliding sideways moves the ghost one column per AIM_STEP of finger travel, from wherever it is now.
+            //    Small wobbles (less than one step) are ignored, so the ghost feels sticky.
+            //  * So you can aim with one slide, lift your thumb, then pull down from anywhere on the play area.
+            // How dropping works:
+            //  * As soon as the finger moves mostly downward, the aim LOCKS (and undoes any sideways nudge from the
+            //    start of the pull). Pull far enough (PULL_ARM) and the ghost lights up white = armed. Let go to drop.
+            //    Slide back up before letting go to cancel.
+            //  * A quick, clearly vertical flick of at least FLICK_MIN also drops.
+            // How tucking works:
+            //  * Once a pull is armed, sideways movement steps through the gaps the piece can slide into on that side.
+            //    Slide back the other way to return to the straight drop. Let go to place what the ghost shows.
+            const touchArea = document.getElementById(&#x27;stage&#x27;);   // everything below the top bar, except the buttons
+            const cellPx = () =&gt; viewSize / GRID_SIZE;   // thumb travel stays the same whatever the zoom
+            const AIM_STEP = () =&gt; Math.max(20, cellPx() * 1.35);   // finger travel per column
+            const PULL_ARM = () =&gt; Math.max(46, cellPx() * 3.2);    // pull distance that arms a drop
+            const LOCK_PX = () =&gt; Math.max(9, cellPx() * 0.6);      // downward travel that locks the aim
+            const FLICK_MIN = () =&gt; Math.max(26, cellPx() * 1.8);   // shortest fast flick that still drops
+            const FLICK_SPEED = 0.5;                                 // px per ms, measured over the last 100 ms
+            const TAP_MS = 350;      // a longer press away from the centre is a resting thumb, not a tap
+            let drag = null;
+
+            // Absolute column under a point — only used for desktop mouse hover
+            const columnAt = (clientX) =&gt; {
+                const rect = canvas.getBoundingClientRect();
+                return Math.max(0, Math.min(GRID_SIZE - 1, Math.floor((clientX - rect.left) / (rect.width / GRID_SIZE))));
+            };
+            const TUCK_STEP = () =&gt; Math.max(24, cellPx() * 1.5);   // sideways travel per tuck option
+            const showTuckTip = (on) =&gt; {
+                document.getElementById(&#x27;tuck-tip&#x27;).classList.toggle(&#x27;hidden&#x27;, !on);
+                document.getElementById(&#x27;hint&#x27;).style.visibility = on ? &#x27;hidden&#x27; : &#x27;&#x27;;     // same spot, one at a time
+            };
+            const setPull = (active, progress, armed) =&gt; {
+                if (!active) { tuck = null; tuckOptions = null; showTuckTip(false); }
+                const wasArmed = pull.armed;
+                pull.active = active; pull.progress = progress; pull.armed = armed;
+                if (armed &amp;&amp; !wasArmed &amp;&amp; navigator.vibrate) navigator.vibrate(12);
+            };
+            const setAim = (col) =&gt; {
+                col = Math.max(0, Math.min(GRID_SIZE - 1, col));
+                const before = hoverColumn;
+                aimAt(col);
+                if (hoverColumn !== before &amp;&amp; navigator.vibrate) navigator.vibrate(4);   // tiny tick per column (Android)
+            };
+            const isCoreAt = (clientX, clientY) =&gt; {
+                const rect = canvas.getBoundingClientRect();
+                const cs = rect.width / GRID_SIZE;
+                const gx = Math.floor((clientX - rect.left) / cs), gy = Math.floor((clientY - rect.top) / cs);
+                return gx &gt;= CORE_MIN - CORE_HIT_PAD &amp;&amp; gx &lt;= CORE_MAX + CORE_HIT_PAD &amp;&amp;
+                       gy &gt;= CORE_MIN - CORE_HIT_PAD &amp;&amp; gy &lt;= CORE_MAX + CORE_HIT_PAD;
+            };
+
+            touchArea.addEventListener(&#x27;pointerdown&#x27;, (e) =&gt; {
+                if (isResolving || gameOver || e.target.closest(&#x27;button&#x27;)) return;
+                sfx.init();
+                touchArea.setPointerCapture(e.pointerId);
+                drag = {
+                    samples: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }],
+                    startCore: isCoreAt(e.clientX, e.clientY), moved: false,
+                    anchorX: e.clientX, anchorCol: hoverColumn,   // relative aiming starts from the current ghost
+                    origin: { x: e.clientX, y: e.clientY },     // where the current downward pull started
+                    originCol: hoverColumn,                     // aim at that moment (restored when a pull locks)
+                    locked: false,
+                };
+            });
+
+            touchArea.addEventListener(&#x27;pointermove&#x27;, (e) =&gt; {
+                if (isResolving || gameOver) return;
+                if (!drag) {                         // mouse hover on desktop: absolute aim is fine with a mouse
+                    if (e.pointerType === &#x27;mouse&#x27;) { aimAt(columnAt(e.clientX)); render(); }
+                    return;
+                }
+                const d = drag;
+                const first = d.samples[0];
+                if (Math.abs(e.clientX - first.x) &gt; 10 || Math.abs(e.clientY - first.y) &gt; 10) d.moved = true;
+                d.samples.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+                if (d.samples.length &gt; 60) d.samples.splice(1, 1);
+
+                const prev = d.samples[d.samples.length - 2];
+                const pullY = e.clientY - d.origin.y;
+                const driftX = Math.abs(e.clientX - d.origin.x);
+
+                if (!d.locked) {
+                    if (pullY &gt; LOCK_PX() &amp;&amp; pullY &gt; driftX * 1.3) {
+                        d.locked = true;                         // started pulling: freeze the aim where it was
+                        if (hoverColumn !== d.originCol) aimAt(d.originCol);
+                    } else {
+                        // Still aiming: move by whole steps of sideways travel since the anchor
+                        const steps = Math.trunc((e.clientX - d.anchorX) / AIM_STEP());
+                        setAim(d.anchorCol + steps);
+                        if (pullY &lt; 0 || driftX &gt; pullY) {
+                            d.origin = { x: e.clientX, y: e.clientY };
+                            d.originCol = hoverColumn;
+                        }
+                    }
+                } else if (pullY &lt; LOCK_PX() * 0.5) {
+                    // Slid back up: cancel the pull and carry on aiming from here
+                    d.locked = false; d.tuckX = undefined;
+                    d.origin = { x: e.clientX, y: e.clientY };
+                    d.originCol = hoverColumn;
+                    d.anchorX = e.clientX; d.anchorCol = hoverColumn;
+                }
+
+                if (d.locked) {
+                    const arm = PULL_ARM();
+                    if (d.tuckX === undefined) {
+                        const armed = pullY &gt;= arm &amp;&amp; driftX &lt; pullY * 0.9;
+                        setPull(true, Math.min(1, pullY / arm), armed);
+                        if (armed) {
+                            d.tuckX = e.clientX;
+                            tuckOptions = findTucks();
+                            showTuckTip(!tuckLearned &amp;&amp; tuckOptions.left.length + tuckOptions.right.length &gt; 0);
+                        }
+                    } else if (pullY &lt; arm * 0.6) {
+                        d.tuckX = undefined;                      // pulled back up: disarm
+                        setPull(false, 0, false);
+                        setPull(true, Math.min(1, pullY / arm), false);
+                    } else {
+                        // Armed: only mostly-sideways movement counts, so a slanted pull never tucks by accident
+                        const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+                        if (Math.abs(dy) &gt; Math.abs(dx)) d.tuckX += dx;
+                        const step = Math.trunc((e.clientX - d.tuckX) / TUCK_STEP());
+                        const list = step &lt; 0 ? tuckOptions.left : tuckOptions.right;
+                        const n = Math.min(Math.abs(step), list.length);
+                        // Don&#x27;t bank up extra travel past the last gap, so sliding back responds straight away
+                        if (Math.abs(step) &gt; n) d.tuckX = e.clientX - Math.sign(step) * n * TUCK_STEP();
+                        const next = n ? list[n - 1] : null;
+                        if (next !== tuck) {
+                            tuck = next;
+                            if (next) showTuckTip(false);
+                            sfx.playTone(&#x27;sine&#x27;, 300, 380, 0.05, 0.12);
+                            if (navigator.vibrate) navigator.vibrate(8);
+                        }
+                        setPull(true, 1, true);
+                    }
+                } else {
+                    setPull(false, 0, false);
+                }
+                render();
+            });
+
+            const endDrag = (e, cancelled) =&gt; {
+                if (!drag) return;
+                const d = drag; drag = null;
+                const wasArmed = pull.armed, chosenTuck = tuck;
+                setPull(false, 0, false);
+                if (cancelled || isResolving || gameOver) { render(); return; }
+
+                // Quick flick: fast, clearly vertical motion over the last 100 ms
+                const end = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+                let from = d.samples[0];
+                for (const sm of d.samples) { if (end.t - sm.t &lt;= 100) { from = sm; break; } }
+                const fdy = end.y - from.y, fdx = Math.abs(end.x - from.x);
+                const fdt = Math.max(1, end.t - from.t);
+                const pullY = end.y - d.origin.y;
+                const quickFlick = d.locked &amp;&amp; pullY &gt;= FLICK_MIN() &amp;&amp; fdy / fdt &gt;= FLICK_SPEED &amp;&amp; fdy &gt; fdx * 2;
+
+                if (wasArmed || quickFlick) {
+                    aimAt(d.originCol);
+                    tuck = wasArmed ? chosenTuck : null;
+                    placePiece();
+                } else if (!d.moved &amp;&amp; (d.startCore || end.t - d.samples[0].t &lt;= TAP_MS)) {
+                    rotateBoard(90);       // a tap anywhere turns the board; the piece always stays as it is
+                } else {
+                    render();
+                }
+            };
+            touchArea.addEventListener(&#x27;pointerup&#x27;, (e) =&gt; endDrag(e, false));
+            touchArea.addEventListener(&#x27;pointercancel&#x27;, (e) =&gt; endDrag(e, true));
+
+            window.addEventListener(&#x27;keydown&#x27;, (e) =&gt; {
+                if (isResolving) return;
+                if (e.key === &#x27;ArrowLeft&#x27; || e.key === &#x27;a&#x27; || e.key === &#x27;q&#x27;) rotateBoard(-90);
+                else if (e.key === &#x27;ArrowRight&#x27; || e.key === &#x27;d&#x27; || e.key === &#x27;e&#x27;) rotateBoard(90);
+                else if (e.key === &#x27; &#x27; || e.key === &#x27;Enter&#x27;) placePiece();
+                else if (e.key === &#x27;b&#x27; || e.key === &#x27;B&#x27;) toggleBomb();
+            });
+        }
+
+        window.addEventListener(&#x27;DOMContentLoaded&#x27;, () =&gt; {
+            setupEvents();
+            initGame();
+        });
+    &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;"></iframe>
+<script>const f=document.getElementById('f');const fit=()=>{const k=Math.min(innerWidth/390,innerHeight/844);f.style.transform=`scale(${k}) translateX(-50%)`;f.style.top=(innerHeight-844*k)/2+'px'};addEventListener('resize',fit);fit()</script>
+</body></html>
